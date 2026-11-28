@@ -178,22 +178,22 @@
   }
 
   var ARCH = [
-    ['vault', /^(Risk Curators|Onchain Capital Allocator|Yield|Yield Aggregator|Liquidity Manager|Leveraged Farming|Farm|Options Vault|Indexes)$/, 'Deposit USDC into NAME\'s largest stablecoin vault on CHAIN and keep the vault shares in this wallet', 'Add a small top-up to the same vault'],
-    ['lend', /^(Lending|Uncollateralized Lending|Collateral Markets|CDP Manager|Collateral Management)$/, 'Supply USDC to NAME on CHAIN, then borrow 20% of it against the supply (health factor above 2)', 'Repay and re-borrow the loan'],
-    ['stable', /^(CDP|Dual-Token Stablecoin|Stablecoin Wrapper|Algo-Stables|Stablecoin Issuer|Reserve Currency)$/, 'Mint or buy NAME\'s stablecoin on CHAIN and put it in its savings or staking module', 'Claim the accrued yield and re-deposit it'],
-    ['dex', /^(Dexs)$/, 'Add liquidity to a stablecoin pair on NAME on CHAIN (near-zero impermanent loss)', 'Make two swaps of about $50 through NAME\'s own router'],
-    ['perp', /^(Derivatives|Options|Interest Rate Derivatives|Prediction Market|Basis Trading|Synthetics)$/, 'Deposit USDC on NAME on CHAIN: most into its liquidity vault, $200 kept as margin', 'Open and close one 1x position of about $100'],
-    ['rwa', /^(RWA|CeDeFi|OTC Marketplace)$/, 'Pass NAME\'s KYC, then subscribe USDC into its tokenised fund on CHAIN (skip if KYC is closed to you)', 'Check the published NAV against your balance'],
-    ['stake', /^(Restaking|Staking Pool|Anchor BTC|Decentralized BTC)$/, 'Stake the native asset through NAME on CHAIN and keep the receipt token in this wallet', 'Compound or restake the rewards']
+    ['vault', /^(Risk Curators|Onchain Capital Allocator|Yield|Yield Aggregator|Liquidity Manager|Leveraged Farming|Farm|Options Vault|Indexes)$/, 'Deposit USDC into NAME\'s largest stablecoin vault on CHAIN and keep the vault shares in this wallet', 'Add a small top-up to the same vault', 'Redeem the vault shares for'],
+    ['lend', /^(Lending|Uncollateralized Lending|Collateral Markets|CDP Manager|Collateral Management)$/, 'Supply USDC to NAME on CHAIN, then borrow 20% of it against the supply (health factor above 2)', 'Repay and re-borrow the loan', 'Repay the loan, then withdraw'],
+    ['stable', /^(CDP|Dual-Token Stablecoin|Stablecoin Wrapper|Algo-Stables|Stablecoin Issuer|Reserve Currency)$/, 'Mint or buy NAME\'s stablecoin on CHAIN and put it in its savings or staking module', 'Claim the accrued yield and re-deposit it', 'Redeem or sell back'],
+    ['dex', /^(Dexs)$/, 'Add liquidity to a stablecoin pair on NAME on CHAIN (near-zero impermanent loss)', 'Make two swaps of about $50 through NAME\'s own router', 'Remove the liquidity:'],
+    ['perp', /^(Derivatives|Options|Interest Rate Derivatives|Prediction Market|Basis Trading|Synthetics)$/, 'Deposit USDC on NAME on CHAIN: most into its liquidity vault, $200 kept as margin', 'Open and close one 1x position of about $100', 'Close any position and withdraw'],
+    ['rwa', /^(RWA|CeDeFi|OTC Marketplace)$/, 'Pass NAME\'s KYC, then subscribe USDC into its tokenised fund on CHAIN (skip if KYC is closed to you)', 'Check the published NAV against your balance', 'Redeem at NAV (queues can take days):'],
+    ['stake', /^(Restaking|Staking Pool|Anchor BTC|Decentralized BTC)$/, 'Stake the native asset through NAME on CHAIN and keep the receipt token in this wallet', 'Compound or restake the rewards', 'Unstake (a cooldown may apply):']
   ];
-  var USE = ['use', null, 'Make NAME\'s core action on CHAIN with the deposit (deposit, mint or pay: whatever its app leads with)', 'Repeat the core action with a small amount'];
+  var USE = ['use', null, 'Make NAME\'s core action on CHAIN with the deposit (deposit, mint or pay: whatever its app leads with)', 'Repeat the core action with a small amount', 'Withdraw'];
   function archOf(cat) { for (var i = 0; i < ARCH.length; i++) if (ARCH[i][1].test(cat)) return ARCH[i]; return USE; }
   function money(n) { return (n < 0 ? '−$' : '$') + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 
   /** The plan at a deposit, drop share and horizon: cost, time, expected drop, verdict. */
   function farm(r, o) {
     o = o || {};
-    var D = o.deposit === 'tvl' ? Math.max(100, Math.round(r.tvl * 0.0002)) : +o.deposit || P.deposit, share = +o.dropShare || P.dropShare, weeks = +o.weeks || P.weeks;
+    var D = o.deposit === 'tvl' ? Math.max(100, Math.round(r.tvl * 0.0002)) : +o.deposit || P.deposit, share = +o.dropShare || P.dropShare, weeks = +o.weeks || (r.days === null ? P.weeks : r.days < 180 ? 16 : r.days > 730 ? 8 : P.weeks);
     var near = r.chains.slice(0, 3);
     var chain = near.slice().sort(function (a, b) { return gasOf(a) - gasOf(b) || near.indexOf(a) - near.indexOf(b); })[0] || 'Ethereum';
     var gas = gasOf(chain), A = archOf(r.category), days = weeks * 7, usd = '$' + D.toLocaleString('en-US');
@@ -204,7 +204,7 @@
       { when: 'Day 0', do: fill(A[2]) + ': ' + usd + ', approve and deposit.', cost: gas * (A[0] === 'dex' ? 3 : 2), min: A[0] === 'rwa' ? 60 : 10 },
       { when: 'Weekly ×' + weeks, do: fill(A[3]) + ' once a week, and log the transaction hash and any points shown, so a later claim can be checked against what you did.', cost: gas * (A[0] === 'dex' || A[0] === 'perp' ? 2 : 1) * weeks, min: 6 * weeks },
       { when: 'Any day', do: 'Exit early if DefiLlama shows its TVL down more than 25% in a week (now ' + (r.chg === null ? 'unreported' : (r.chg >= 0 ? '+' : '') + r.chg.toFixed(1) + '%') + ') or a token claim opens; claim only from the official domain and never pay to claim.', cost: 0, min: 0 },
-      { when: 'Day ' + days, do: 'Withdraw the ' + usd + ' and bridge it back: ' + days + ' days of deposit is what a points snapshot counts, not size alone.', cost: gas * 2 + bridge, min: 20 }
+      { when: 'Day ' + days, do: fill(A[4] || 'Withdraw') + ' the ' + usd + ' and bridge it back: ' + days + ' days held' + (r.days === null ? '' : ', ' + (r.days < 180 ? 'longer: a young protocol counts early users longest' : r.days > 730 ? 'shorter: ' + (r.days / 365).toFixed(1) + ' years with no token, so a cheap test' : 'a typical points season')) + '.', cost: gas * 2 + bridge, min: 20 }
     ];
     var fees = 0, active = 0;
     steps.forEach(function (s) { s.cost = Math.round(s.cost * 100) / 100; fees += s.cost; active += s.min; });
@@ -226,13 +226,15 @@
     return ('0000000' + h.toString(16)).slice(-8);
   }
   /** Seeded bootstrap: refit both models on resampled rows; each coefficient's s.e. and how often its sign holds. */
-  function bootstrap(T, vspec, S, ospec, n) {
+  function bootstrap(T, vspec, S, ospec, n, Q) {
     var seed = 12345, rnd = function () { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return seed / 4294967296; };
     var draw = function (A) { return A.map(function () { return A[Math.floor(rnd() * A.length)]; }); };
-    var vb = [], ob = [];
+    var vb = [], ob = [], vals = [];
     for (var i = 0; i < n; i++) {
-      vb.push(fitValue(draw(T), vspec).beta);
-      var Sb = draw(S); catShare(Sb, Sb); ob.push(fitOdds(Sb, ospec).beta);
+      var vf = fitValue(draw(T), vspec), Sb = draw(S);
+      catShare(Sb, Sb); var of = fitOdds(Sb, ospec); catShare(Sb, Q);
+      vb.push(vf.beta); ob.push(of.beta);
+      vals.push(Q.map(function (q) { return Math.exp(vf(q)) * of(q); }));
     }
     function sum(B, full) {
       return full.map(function (b, j) {
@@ -240,7 +242,7 @@
         return { b: b, se: Math.sqrt(mean(xs.map(function (x) { return (x - m) * (x - m); }))), holds: mean(xs.map(function (x) { return x * b > 0 ? 1 : 0; })) };
       });
     }
-    return { n: n, sum: sum, vb: vb, ob: ob };
+    return { n: n, sum: sum, vb: vb, ob: ob, vals: vals };
   }
 
   function build(snap) {
@@ -272,18 +274,19 @@
     function inside(res, lo, hi) { return mean(res.map(function (e) { return e >= lo && e <= hi ? 1 : 0; })); }
     var honesty = { loo50: inside(vt.looRes, band.p25, band.p75), loo80: inside(vt.looRes, band.p10, band.p90), wf50: inside(vt.wfRes, wb.p25, wb.p75), wf80: inside(vt.wfRes, wb.p10, wb.p90),
       within3: mean(vt.looRes.map(function (e) { return Math.abs(e) <= Math.log(3) ? 1 : 0; })), wfWithin3: mean(vt.wfRes.map(function (e) { return Math.abs(e) <= Math.log(3) ? 1 : 0; })), wfN: vt.wfRes.length };
-    var bs = bootstrap(T, vsel.spec, S, osel.spec, 60);
+    var Q = G.watch.concat(G.early, G.parent), bs = bootstrap(T, vsel.spec, S, osel.spec, 60, Q);
     catShare(S, S);
     var of = fitOdds(S, osel.spec), boot = { n: bs.n, value: bs.sum(bs.vb, vf.beta), odds: bs.sum(bs.ob, of.beta) };
     var ltMin = Math.min.apply(null, T.map(function (t) { return t.lt; })), ltMax = Math.max.apply(null, T.map(function (t) { return t.lt; }));
 
-    var rows = G.watch.concat(G.early).map(function (x) {
+    var rows = Q.map(function (x, qi) {
       var p = x.p, launch = Math.exp(vf(x)), odds = of(x);
-      var r = { slug: p.slug, name: p.name, category: x.cat, chains: p.chains, tvl: p.tvl_usd, chg: p.change_7d, days: x.days, listed: p.listed_at, watch: !!onList[p.slug],
+      var r = { slug: p.slug, name: p.name, category: x.cat, chains: p.chains, tvl: p.tvl_usd, chg: p.change_7d, days: x.days, listed: p.listed_at, watch: !!onList[p.slug], off: G.parent.indexOf(x) >= 0, qi: qi,
         launch: launch, odds: odds, value: Math.max(1, Math.round(launch * odds)), catN: T.filter(function (t) { return t.cat === x.cat; }).length };
       ['p10', 'p25', 'p75', 'p90'].forEach(function (k) { r[k] = Math.max(1, Math.round(r.value * Math.exp(band[k]))); });
       var c = 100, why = [];
       function cut(n, s) { c -= n; why.push('−' + n + ' ' + s); }
+      if (r.off) cut(15, 'DefiLlama records a parent protocol: a token may be the parent\'s');
       if (r.catN === 0) cut(20, 'no traded peer in its category');
       else if (r.catN < 4) cut(12, 'only ' + r.catN + ' traded peer' + (r.catN > 1 ? 's' : '') + ' in its category');
       if (x.lt < ltMin || x.lt > ltMax) cut(10, 'TVL outside the traded range');
@@ -298,15 +301,15 @@
     });
     rows.sort(function (a, b) { return b.value - a.value || b.tvl - a.tvl || (a.slug < b.slug ? -1 : 1); });
     rows.forEach(function (r, i) { r.rank = i + 1; });
-    // Rank range: its rank anywhere inside its own P25–P75, the others held still.
-    rows.forEach(function (r) {
-      r.rlo = 1; r.rhi = 1;
-      rows.forEach(function (o) { if (o !== r) { if (o.value > r.p75) r.rlo++; if (o.value > r.p25) r.rhi++; } });
+    // Rank range: P10–P90 of its rank over the bootstrap refits.
+    var ranks = rows.map(function () { return []; });
+    bs.vals.forEach(function (v) {
+      rows.map(function (r, i) { return i; }).sort(function (a, b) { return v[rows[b].qi] - v[rows[a].qi]; }).forEach(function (i, k) { ranks[i].push(k + 1); });
     });
+    rows.forEach(function (r, i) { r.rlo = Math.round(quantile(ranks[i], 0.1)); r.rhi = Math.round(quantile(ranks[i], 0.9)); });
     var traded = G.traded.map(function (x) { return { slug: x.slug, name: x.name, category: x.cat, symbol: x.p.symbol, tvl: x.p.tvl_usd, mcap: x.p.mcap_usd, fit: Math.exp(vf(x)) }; })
       .sort(function (a, b) { return b.mcap - a.mcap || (a.slug < b.slug ? -1 : 1); });
     var aside = [];
-    G.parent.forEach(function (x) { aside.push({ name: x.name, category: x.cat, tvl: x.p.tvl_usd, group: 'Parent recorded', why: 'Above the floor with no token, yet off the house list: DefiLlama records a parent protocol, so any token is the parent\'s.' }); });
     ['bridge', 'stake', 'exchange', 'wrapped'].forEach(function (k) { G[k].forEach(function (x) { aside.push({ name: x.name, category: x.cat, tvl: x.p.tvl_usd, group: k, why: (x.t ? 'Records a token; ' : 'No token; ') + x.wrap[1] + ': its value accrues to a token that already trades.' }); }); });
     G.nocap.forEach(function (x) { aside.push({ name: x.name, category: x.cat, tvl: x.p.tvl_usd, group: 'Token, no cap', why: 'Records a token (' + (x.p.symbol || x.p.gecko_id) + ') but no market cap: not pre-token, and no price to learn from.' }); });
     aside.sort(function (a, b) { return b.tvl - a.tvl || (a.name < b.name ? -1 : 1); });

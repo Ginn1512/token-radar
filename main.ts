@@ -97,7 +97,7 @@ writeFileSync(join(out, 'dossier.json'), buildDossier(out, { text_max_bytes: 65_
 
 const V = radar.value, O = radar.odds;
 process.stdout.write(
-  `token radar ${radar.version}: ${snapshot.protocols.length} protocols, ${rows.length} ranked (${radar.counts.watch}/${radar.watch_n} watchlist + ${radar.counts.early} early); ` +
+  `token radar ${radar.version}: ${snapshot.protocols.length} protocols, ${rows.length} ranked (${radar.counts.watch}/${radar.watch_n} watchlist + ${radar.counts.early} early + ${radar.counts.parent} off-list); ` +
     `value miss walk-forward x${V.best.wf.toFixed(2)} (flat x${V.steps[0].res.wf.toFixed(2)}), odds Brier ${O.best.wf.toFixed(3)} (base ${O.steps[0].res.wf.toFixed(3)})\n` +
     `token radar: wrote board.json, data.js, dashboard/ (${pages.length} files), screenshots/ (${shots.length}) and dossier.json to ${out}\n`,
 );

@@ -14,7 +14,7 @@ const page0 = `file://${out}/dashboard/index.html`;
 const shots = [
   ['1-board.jpg', '#x=veda'],
   ['2-detail.jpg', '#p=steakhouse-financial'],
-  ['3-filtered.jpg', '#v=MARGINAL&scope=early&sort=plan&dir=-1'],
+  ['3-filtered.jpg', '#v=MARGINAL&scope=early&sort=plan&dir=-1&x=nucleus'],
 ];
 mkdirSync('screenshots', { recursive: true });
 const browser = await chromium.launch();
