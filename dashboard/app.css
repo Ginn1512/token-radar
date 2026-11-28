@@ -52,7 +52,7 @@ input[type=search] { width: 220px; } input[type=range] { padding: 0; accent-colo
 .tw th.on { color: var(--amb); } .tw th.r, .tw td.r { text-align: right; }
 .tw td { padding: 6px 8px; font-size: 12.5px; border-bottom: 1px solid #1d2637; vertical-align: middle; }
 .tw tbody tr { cursor: pointer; } .tw tbody tr:hover { background: var(--pan2); } .tw tr.sel { background: #22304a; }
-.rk { color: var(--mute); font-family: var(--mono); } .rk small { display: block; font-size: 10px; opacity: .8; }
+.rk { color: var(--mute); font-family: var(--mono); white-space: nowrap; } .rk small { display: block; font-size: 10px; opacity: .8; }
 .pl { color: var(--vio); cursor: pointer; font-size: 12.5px; white-space: nowrap; } .pl:hover { color: var(--ink); }
 tr.xp > td { background: #111a29; padding: 4px 12px 10px 40px; cursor: default; }
 .tw table { table-layout: auto; } .ps { max-width: 230px; } .pn { font-weight: 600; } .ps { color: var(--mute); font-size: 11.5px; white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }

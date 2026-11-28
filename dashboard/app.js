@@ -42,8 +42,8 @@
       kpi('Value miss, walk-forward', x(V.best.wf) + ' <small>vs ' + x(flat.wf) + ' flat</small>', 'newest third of traded tokens priced from the older two thirds; leave-one-out ' + x(V.best.loo)) +
       kpi('Is the range honest?', pct(H.wf50) + ' · ' + pct(H.wf80), 'newer caps inside P25–P75 · P10–P90 (stated 50% · 80%); leave-one-out ' + pct(H.loo50) + ' · ' + pct(H.loo80)) +
       kpi('Token odds, Brier', O.best.wf.toFixed(3) + ' <small>vs ' + base.wf.toFixed(3) + '</small>', 'walk-forward vs the base rate; ' + pct(O.best.wfCalled) + ' of newer protocols called right, base ' + pct(base.wfCalled)) +
-      kpi('Terms kept by both tests', vk + ' of ' + (V.steps.length - 1) + ' · ' + ok + ' of ' + (O.steps.length - 1), 'value · odds; dropped terms shown below, unused') +
-      kpi('Farm · marginal', farm + ' · ' + marg + ' <small>of ' + R.rows.length + '</small>', (best ? 'best: ' + esc(best.name) + ' ' + usd(best.f.net) + ', ' + usd(best.f.perHour) + '/h; ' : '') + 'at ' + (S.dep === 'tvl' ? '0.02% of TVL' : '$' + (+S.dep).toLocaleString('en-US')) + ', ' + S.share + '% drop') +
+      kpi('Terms kept by both tests', vk + ' of ' + (V.steps.length - 1) + ' · ' + ok + ' of ' + (O.steps.length - 1), 'value · odds; the rest shown, unused') +
+      kpi('Farm · marginal', farm + ' · ' + marg + ' <small>after 1%/yr risk</small>', (best ? 'best: ' + esc(best.name) + ' ' + usd(best.f.net) + ', ' + usd(best.f.perHour) + '/h; ' : '') + 'at ' + (S.dep === 'tvl' ? '0.02% of TVL' : '$' + (+S.dep).toLocaleString('en-US')) + ', ' + S.share + '% drop') +
       kpi('Watchlist ranked', C.watch + ' / ' + R.watch_n, '+ ' + C.early + ' early, ' + C.parent + ' off-list', C.watch === R.watch_n);
   }
   $('formula').innerHTML = '<b>Implied value</b> = value if a token launches (fitted on ' + V.n + ' traded tokens: cap grows as TVL<sup>' + V.beta[1].toFixed(2) + '</sup>) × <b>token odds</b> (share of ' + O.n + ' stand-alone protocols like it, by years tracked, category, size and 7-day growth, that record a token). Growth and age failed both tests as value terms, so they move the odds.';
@@ -85,7 +85,7 @@
   function rows() {
     var q = S.q.trim().toLowerCase();
     return R.rows.filter(function (r) {
-      return (S.v === 'all' || r.f.verdict === S.v) && (S.scope === 'all' || (S.scope === 'watch') === r.watch) && (!S.cat || r.category === S.cat) &&
+      return (S.v === 'all' || r.f.verdict === S.v) && (S.scope === 'all' || S.scope === (r.watch ? 'watch' : r.off ? 'off' : 'early')) && (!S.cat || r.category === S.cat) &&
         (!S.chain || r.chains.indexOf(S.chain) >= 0) && (!q || (r.name + ' ' + r.category + ' ' + r.chains.join(' ')).toLowerCase().indexOf(q) >= 0);
     }).sort(function (a, b) { var p = key(a, S.sort), q2 = key(b, S.sort), d = +S.dir; return p < q2 ? -d : p > q2 ? d : a.rank - b.rank; });
   }
@@ -94,7 +94,7 @@
   function radar() {
     var rs = rows(), n = { all: R.rows.length, FARM: 0, MARGINAL: 0, SKIP: 0 };
     R.rows.forEach(function (r) { n[r.f.verdict]++; });
-    var h = '<div class="ctl">' + seg('v', [['all', 'All', n.all], ['FARM', 'Farm', n.FARM], ['MARGINAL', 'Marginal', n.MARGINAL], ['SKIP', 'Skip', n.SKIP]], S.v) + seg('scope', [['all', 'All tiers'], ['watch', 'Watchlist'], ['early', 'Off the list']], S.scope) +
+    var h = '<div class="ctl">' + seg('v', [['all', 'All', n.all], ['FARM', 'Farm', n.FARM], ['MARGINAL', 'Marginal', n.MARGINAL], ['SKIP', 'Skip', n.SKIP]], S.v) + seg('scope', [['all', 'All tiers'], ['watch', 'Watchlist'], ['early', 'Below floor'], ['off', 'Off-list']], S.scope) +
       '<label>Deposit <select data-k="dep">' + [['1000', '$1,000'], ['2500', '$2,500'], ['10000', '$10,000'], ['25000', '$25,000'], ['tvl', '0.02% of TVL']].map(function (o) { return '<option value="' + o[0] + '"' + (S.dep === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>' +
       '<label>Drop share <input type="range" data-k="share" min="2" max="15" step="1" value="' + S.share + '"><b class="n">' + S.share + '%</b></label>' +
       '<label>Horizon <input type="range" data-k="wk" min="0" max="26" step="1" value="' + S.wk + '"><b class="n">' + (+S.wk ? S.wk + ' wk' : 'by age') + '</b></label></div>' +

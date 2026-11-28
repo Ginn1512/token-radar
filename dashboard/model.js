@@ -203,7 +203,7 @@
       { when: 'Day 0', do: 'Fund a fresh wallet that holds only this farm and move ' + usd + ' of USDC to ' + chain + (chain === 'Ethereum' ? '' : ' through a canonical or major bridge') + '. Open ' + r.name + ' from its DefiLlama listing, never from a reply or an ad.', cost: bridge + gas, min: 15 },
       { when: 'Day 0', do: fill(A[2]) + ': ' + usd + ', approve and deposit.', cost: gas * (A[0] === 'dex' ? 3 : 2), min: A[0] === 'rwa' ? 60 : 10 },
       { when: 'Weekly ×' + weeks, do: fill(A[3]) + ' once a week, and log the transaction hash and any points shown, so a later claim can be checked against what you did.', cost: gas * (A[0] === 'dex' || A[0] === 'perp' ? 2 : 1) * weeks, min: 6 * weeks },
-      { when: 'Any day', do: 'Exit early if DefiLlama shows its TVL down more than 25% in a week (now ' + (r.chg === null ? 'unreported' : (r.chg >= 0 ? '+' : '') + r.chg.toFixed(1) + '%') + ') or a token claim opens; claim only from the official domain and never pay to claim.', cost: 0, min: 0 },
+      { when: 'Any day', do: 'Exit early if DefiLlama shows its TVL down more than 25% in a week (now ' + (r.chg === null ? 'unreported' : (r.chg >= 0 ? '+' : '') + r.chg.toFixed(1) + '%' + (r.chg <= -20 ? ', already near it: start only if next week holds' : '')) + ') or a token claim opens; claim only from the official domain and never pay to claim.', cost: 0, min: 0 },
       { when: 'Day ' + days, do: fill(A[4] || 'Withdraw') + ' the ' + usd + ' and bridge it back: ' + days + ' days held' + (r.days === null ? '' : ', ' + (r.days < 180 ? 'longer: a young protocol counts early users longest' : r.days > 730 ? 'shorter: ' + (r.days / 365).toFixed(1) + ' years with no token, so a cheap test' : 'a typical points season')) + '.', cost: gas * 2 + bridge, min: 20 }
     ];
     var fees = 0, active = 0;
@@ -293,7 +293,7 @@
       if (x.days === null) cut(12, 'no listing date');
       else if (x.days < 90) cut(10, 'tracked under 90 days');
       if (p.change_7d === null) cut(6, 'no 7-day change');
-      else if (Math.abs(p.change_7d) > 40) cut(12, 'TVL moved ' + Math.round(p.change_7d) + '% in a week');
+      else if (Math.abs(p.change_7d) > 20) cut(12, 'TVL moved ' + Math.round(p.change_7d) + '% in a week');
       if (p.tvl_usd < 1e7) cut(8, 'TVL under $10M');
       r.conf = clamp(c, 5, 99); r.grade = r.conf >= 80 ? 'A' : r.conf >= 65 ? 'B' : r.conf >= 50 ? 'C' : 'D'; r.why = why;
       r.plan = farm(r);
