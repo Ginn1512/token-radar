@@ -1,6 +1,5 @@
-/* Token Radar model radar-3. One file, two readers: main.ts runs it to write board.json, and the page runs it
-   again on the raw snapshot, so every number on the page is recomputed, not pasted. Plain script, no imports.
-   implied value = launch value (fitted on traded tokens) x token odds (fitted on peers' record). */
+/* Token Radar model radar-3: implied value = launch value (fitted on traded tokens) x token odds (peers' record).
+   main.ts runs this file to write board.json; the page runs it again on the raw snapshot. No imports. */
 (function (root) {
   'use strict';
   var VERSION = 'radar-3';
@@ -11,16 +10,14 @@
   var WRAPPED = /\b(wrapped|staked|staking)\b/i;
   var P = { catK: 6, ridge: 1, folds: 10, keepGain: 0.01, gMin: -0.5, gMax: 1, deposit: 10000, dropShare: 0.07, weeks: 12, risk: 0.01, farmPerHour: 25 };
   var GAS = { Ethereum: 3.5, Bitcoin: 2, Tron: 0.6, Cardano: 0.2, Solana: 0.01, Sui: 0.01, Aptos: 0.01, Near: 0.01, Ripple: 0.01, Stellar: 0.01, TON: 0.05 };
-  var L2 = /^(Arbitrum|Base|Optimism|Polygon|Linea|Scroll|zkSync Era|Unichain|Blast|Mantle|Ink|Katana|Mode|Sonic|Plasma|Monad|Hyperliquid L1|Binance|Avalanche|Berachain|Sei|Celo|xDai|Robinhood Chain|Arc|X Layer|Hemi|Plume Mainnet|Metis|Fantom|Cronos|Moonbeam|Kava|Flare|Corn|Soneium|Abstract|Taiko|Etherlink|Rootstock|Core|Bob|Pharos|World Chain|Starknet|Manta)$/;
+  var L2 = /^(Arbitrum|Base|Optimism|Polygon|Linea|Scroll|zkSync Era|Unichain|Blast|Mantle|Ink|Katana|Sonic|Plasma|Monad|Hyperliquid L1|Binance|Avalanche|Berachain|Sei|Celo|xDai|Robinhood Chain|Arc|X Layer|Hemi|Plume Mainnet|Fantom|Flare|Starknet)$/;
   function gasOf(c) { return Object.prototype.hasOwnProperty.call(GAS, c) ? GAS[c] : L2.test(c) ? 0.08 : 0.25; }
 
-  // ---- small numerics
   function clamp(x, lo, hi) { return x < lo ? lo : x > hi ? hi : x; }
   function sorted(xs) { return xs.slice().sort(function (a, b) { return a - b; }); }
   function quantile(xs, q) { var s = sorted(xs), at = (s.length - 1) * q, lo = Math.floor(at); return s[lo] + (s[Math.ceil(at)] - s[lo]) * (at - lo); }
   function median(xs) { return quantile(xs, 0.5); }
   function mean(xs) { var t = 0; xs.forEach(function (x) { t += x; }); return t / xs.length; }
-  /** Solves A x = b by Gaussian elimination with partial pivoting. */
   function solve(A, b) {
     var n = b.length, M = A.map(function (r, i) { return r.concat([b[i]]); });
     for (var c = 0; c < n; c++) {
@@ -33,7 +30,7 @@
     for (r = n - 1; r >= 0; r--) { var s = M[r][n]; for (k = r + 1; k < n; k++) s -= M[r][k] * x[k]; x[r] = s / M[r][r]; }
     return x;
   }
-  /** Weighted ridge least squares; the intercept (column 0) is never shrunk. */
+  /** Weighted ridge least squares; the intercept is not shrunk. */
   function ridgeFit(X, y, w, lam) {
     var d = X[0].length, A = [], b = [];
     for (var i = 0; i < d; i++) { A.push(new Array(d).fill(0)); b.push(0); }
@@ -44,21 +41,21 @@
   function dot(a, b) { var s = 0; for (var i = 0; i < a.length; i++) s += a[i] * b[i]; return s; }
   function sigmoid(z) { return 1 / (1 + Math.exp(-z)); }
 
-  // ---- features from the snapshot's own fields
   function hasToken(p) { return p.gecko_id !== null || p.symbol !== null; }
   function catOf(p) { return p.category === null ? 'Uncategorized' : p.category; }
   function daysOf(p, asOf) { return p.listed_at ? Math.max(0, Math.round((Date.parse(asOf) - Date.parse(p.listed_at + 'T00:00:00Z')) / DAY)) : null; }
   function growth(p) { return p.change_7d === null ? 0 : clamp(p.change_7d / 100, P.gMin, P.gMax); }
-  /** House rule, applied at every size: why a protocol is a product of another token rather than a protocol of its own. */
+  /** The house's watchlist rule, applied at every size. */
   function wrapperReason(p) {
-    if (WRAPPER_CATEGORIES.indexOf(p.category) >= 0) return 'category ' + p.category;
-    if (EXCHANGE.test(p.name)) return 'named for an exchange';
-    if (VERSIONED.test(p.name)) return 'a versioned deployment';
-    if (WRAPPED.test(p.name)) return 'a wrapped or staked product';
+    var c = p.category;
+    if (c === 'Bridge' || c === 'Canonical Bridge') return ['bridge', 'category ' + c];
+    if (c === 'CEX' || EXCHANGE.test(p.name)) return ['exchange', c === 'CEX' ? 'category CEX' : 'named for an exchange'];
+    if (WRAPPER_CATEGORIES.indexOf(c) >= 0) return ['stake', 'category ' + c];
+    if (VERSIONED.test(p.name)) return ['wrapped', 'a versioned deployment'];
+    if (WRAPPED.test(p.name)) return ['wrapped', 'a wrapped or staked product'];
     return null;
   }
 
-  // ---- launch value: ln(mcap) on traded tokens, terms kept only when both held-out tests improve
   var VTERMS = [
     { key: 'size', label: 'size curve, ln TVL' },
     { key: 'cat', label: 'category effect, shrunk' },
@@ -74,7 +71,7 @@
     if (spec.chains) x.push(q.lc);
     return x;
   }
-  /** Fits the value model on `train`; returns a predictor of ln(mcap). Without the size term, cap/TVL is flat. */
+  /** Predictor of ln(mcap) fitted on `train`; without the size term cap/TVL is flat. */
   function fitValue(train, spec) {
     var X = train.map(function (q) { return vrow(q, spec); });
     var y = train.map(function (q) { return spec.size ? q.y : q.y - q.lt; });
@@ -95,7 +92,7 @@
     var cut = Math.floor(dated.length * 2 / 3);
     return { train: S.filter(function (q) { return !q.listed; }).concat(dated.slice(0, cut)), test: dated.slice(cut) };
   }
-  /** Leave-one-out and walk-forward (fit on the older two thirds by listing day, test on the newest third). */
+  /** Leave-one-out, and walk-forward: fit on the older two thirds by listing day, test the newest third. */
   function vTests(T, spec) {
     var loo = T.map(function (q, i) { return q.y - fitValue(T.filter(function (_, j) { return j !== i; }), spec)(q); });
     var split = walkSplit(T), f = fitValue(split.train, spec);
@@ -103,7 +100,6 @@
       wfRes: split.test.map(function (q) { return q.y - f(q); }), wfTrainRes: split.train.map(function (q) { return q.y - f(q); }) };
   }
 
-  // ---- token odds: logistic regression on every stand-alone protocol, label = records a token
   var OTERMS = [
     { key: 'age', label: 'years tracked, ln' },
     { key: 'cat', label: 'category token share, shrunk' },
@@ -128,7 +124,7 @@
     });
     return z;
   }
-  /** Category token share in logits, learned from the training rows only, each row leaving itself out. */
+  /** Category token share as logits, from training rows only, each row leaving itself out. */
   function catShare(train, S) {
     var k = {}, n = {}, inTrain = {}, base = mean(train.map(function (q) { return q.t; }));
     train.forEach(function (q) { k[q.cat] = (k[q.cat] || 0) + q.t; n[q.cat] = (n[q.cat] || 0) + 1; inTrain[q.slug] = true; });
@@ -138,7 +134,7 @@
       q.cs = Math.log(s / (1 - s));
     });
   }
-  /** Iteratively reweighted least squares with a ridge on every slope. */
+  /** IRLS with a ridge on every slope. */
   function fitOdds(train, spec) {
     var z = zstats(train), X = train.map(function (q) { return orow(q, spec, z); }), y = train.map(function (q) { return q.t; });
     var beta = X[0].map(function () { return 0; });
@@ -181,21 +177,20 @@
     return { spec: spec, best: cur, steps: steps };
   }
 
-  // ---- farm plan and verdict
   var ARCH = [
     ['vault', /^(Risk Curators|Onchain Capital Allocator|Yield|Yield Aggregator|Liquidity Manager|Leveraged Farming|Farm|Options Vault|Indexes)$/, 'Deposit USDC into NAME\'s largest stablecoin vault on CHAIN and keep the vault shares in this wallet', 'Add a small top-up to the same vault'],
     ['lend', /^(Lending|Uncollateralized Lending|Collateral Markets|CDP Manager|Collateral Management)$/, 'Supply USDC to NAME on CHAIN, then borrow 20% of it against the supply (health factor above 2)', 'Repay and re-borrow the loan'],
     ['stable', /^(CDP|Dual-Token Stablecoin|Stablecoin Wrapper|Algo-Stables|Stablecoin Issuer|Reserve Currency)$/, 'Mint or buy NAME\'s stablecoin on CHAIN and put it in its savings or staking module', 'Claim the accrued yield and re-deposit it'],
-    ['dex', /^(Dexs)$/, 'Add liquidity to a stablecoin pair on NAME on CHAIN (a stable pair keeps impermanent loss near zero)', 'Make two swaps of about $50 through NAME\'s own router'],
-    ['perp', /^(Derivatives|Options|Interest Rate Derivatives|Prediction Market|Basis Trading|Synthetics)$/, 'Deposit USDC on NAME on CHAIN: most into its liquidity vault, $200 kept as margin', 'Open and close one 1x position of about $100, never leverage for volume'],
-    ['rwa', /^(RWA|CeDeFi|OTC Marketplace)$/, 'Pass NAME\'s KYC on its official app, then subscribe USDC into its tokenised fund on CHAIN (skip it if KYC is closed to your country)', 'Check the published NAV against your balance'],
+    ['dex', /^(Dexs)$/, 'Add liquidity to a stablecoin pair on NAME on CHAIN (near-zero impermanent loss)', 'Make two swaps of about $50 through NAME\'s own router'],
+    ['perp', /^(Derivatives|Options|Interest Rate Derivatives|Prediction Market|Basis Trading|Synthetics)$/, 'Deposit USDC on NAME on CHAIN: most into its liquidity vault, $200 kept as margin', 'Open and close one 1x position of about $100'],
+    ['rwa', /^(RWA|CeDeFi|OTC Marketplace)$/, 'Pass NAME\'s KYC, then subscribe USDC into its tokenised fund on CHAIN (skip if KYC is closed to you)', 'Check the published NAV against your balance'],
     ['stake', /^(Restaking|Staking Pool|Anchor BTC|Decentralized BTC)$/, 'Stake the native asset through NAME on CHAIN and keep the receipt token in this wallet', 'Compound or restake the rewards']
   ];
   var USE = ['use', null, 'Make NAME\'s core action on CHAIN with the deposit (deposit, mint or pay: whatever its app leads with)', 'Repeat the core action with a small amount'];
   function archOf(cat) { for (var i = 0; i < ARCH.length; i++) if (ARCH[i][1].test(cat)) return ARCH[i]; return USE; }
   function money(n) { return (n < 0 ? '−$' : '$') + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 
-  /** The plan and its money at a deposit, drop share and horizon: what it costs, takes and may return. */
+  /** The plan at a deposit, drop share and horizon: cost, time, expected drop, verdict. */
   function farm(r, o) {
     o = o || {};
     var D = o.deposit === 'tvl' ? Math.max(100, Math.round(r.tvl * 0.0002)) : +o.deposit || P.deposit, share = +o.dropShare || P.dropShare, weeks = +o.weeks || P.weeks;
@@ -224,7 +219,30 @@
     return s.when + ': ' + s.do + (s.when === 'Budget' ? '' : ' Cost: ' + (s.cost ? money(s.cost) + ' in gas and fees' : 'none') + '. Time: ' + (s.min ? s.min + ' min' : 'none') + '.');
   }
 
-  // ---- the radar
+  /** FNV-1a of "slug:value" lines, printed by main.ts and the page alike. */
+  function fingerprint(rows) {
+    var h = 0x811c9dc5, s = rows.map(function (r) { return r.slug + ':' + r.value; }).join('\n');
+    for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+    return ('0000000' + h.toString(16)).slice(-8);
+  }
+  /** Seeded bootstrap: refit both models on resampled rows; each coefficient's s.e. and how often its sign holds. */
+  function bootstrap(T, vspec, S, ospec, n) {
+    var seed = 12345, rnd = function () { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return seed / 4294967296; };
+    var draw = function (A) { return A.map(function () { return A[Math.floor(rnd() * A.length)]; }); };
+    var vb = [], ob = [];
+    for (var i = 0; i < n; i++) {
+      vb.push(fitValue(draw(T), vspec).beta);
+      var Sb = draw(S); catShare(Sb, Sb); ob.push(fitOdds(Sb, ospec).beta);
+    }
+    function sum(B, full) {
+      return full.map(function (b, j) {
+        var xs = B.map(function (v) { return v[j]; }), m = mean(xs);
+        return { b: b, se: Math.sqrt(mean(xs.map(function (x) { return (x - m) * (x - m); }))), holds: mean(xs.map(function (x) { return x * b > 0 ? 1 : 0; })) };
+      });
+    }
+    return { n: n, sum: sum, vb: vb, ob: ob };
+  }
+
   function build(snap) {
     var asOf = snap.as_of + 'T00:00:00Z', onList = {};
     snap.watchlist.forEach(function (s) { onList[s] = true; });
@@ -235,11 +253,11 @@
         y: p.mcap_usd > 0 ? Math.log(p.mcap_usd) : null, wrap: onList[p.slug] ? null : wrapperReason(p) };
     });
     // Every protocol lands in exactly one group.
-    var G = { watch: [], early: [], parent: [], traded: [], nocap: [], wrapper: [] };
+    var G = { watch: [], early: [], parent: [], traded: [], nocap: [], bridge: [], stake: [], exchange: [], wrapped: [] };
     all.forEach(function (q) {
-      if (q.t) (q.wrap ? G.wrapper : q.y !== null ? G.traded : G.nocap).push(q);
+      if (q.wrap) G[q.wrap[0]].push(q);
+      else if (q.t) (q.y !== null ? G.traded : G.nocap).push(q);
       else if (onList[q.slug]) G.watch.push(q);
-      else if (q.wrap) G.wrapper.push(q);
       else if (q.p.tvl_usd >= snap.floor_usd) G.parent.push(q);
       else G.early.push(q);
     });
@@ -248,14 +266,15 @@
     var S = all.filter(function (q) { return !q.wrap; });
     var osel = select(OTERMS, function (spec) { return oTests(S, spec); }, function (r, c) { return r.cv < c.cv * (1 - P.keepGain) && r.wf < c.wf * (1 - P.keepGain); });
     var vf = fitValue(T, vsel.spec), vt = vsel.best;
-    // Bands from the leave-one-out misses; their honesty from those and from the walk-forward test.
+    // Bands from leave-one-out misses; checked on those and on the walk-forward test.
     var band = { p10: quantile(vt.looRes, 0.1), p25: quantile(vt.looRes, 0.25), p75: quantile(vt.looRes, 0.75), p90: quantile(vt.looRes, 0.9) };
     var wb = { p10: quantile(vt.wfTrainRes, 0.1), p25: quantile(vt.wfTrainRes, 0.25), p75: quantile(vt.wfTrainRes, 0.75), p90: quantile(vt.wfTrainRes, 0.9) };
     function inside(res, lo, hi) { return mean(res.map(function (e) { return e >= lo && e <= hi ? 1 : 0; })); }
     var honesty = { loo50: inside(vt.looRes, band.p25, band.p75), loo80: inside(vt.looRes, band.p10, band.p90), wf50: inside(vt.wfRes, wb.p25, wb.p75), wf80: inside(vt.wfRes, wb.p10, wb.p90),
       within3: mean(vt.looRes.map(function (e) { return Math.abs(e) <= Math.log(3) ? 1 : 0; })), wfWithin3: mean(vt.wfRes.map(function (e) { return Math.abs(e) <= Math.log(3) ? 1 : 0; })), wfN: vt.wfRes.length };
+    var bs = bootstrap(T, vsel.spec, S, osel.spec, 60);
     catShare(S, S);
-    var of = fitOdds(S, osel.spec);
+    var of = fitOdds(S, osel.spec), boot = { n: bs.n, value: bs.sum(bs.vb, vf.beta), odds: bs.sum(bs.ob, of.beta) };
     var ltMin = Math.min.apply(null, T.map(function (t) { return t.lt; })), ltMax = Math.max.apply(null, T.map(function (t) { return t.lt; }));
 
     var rows = G.watch.concat(G.early).map(function (x) {
@@ -279,16 +298,21 @@
     });
     rows.sort(function (a, b) { return b.value - a.value || b.tvl - a.tvl || (a.slug < b.slug ? -1 : 1); });
     rows.forEach(function (r, i) { r.rank = i + 1; });
+    // Rank range: its rank anywhere inside its own P25–P75, the others held still.
+    rows.forEach(function (r) {
+      r.rlo = 1; r.rhi = 1;
+      rows.forEach(function (o) { if (o !== r) { if (o.value > r.p75) r.rlo++; if (o.value > r.p25) r.rhi++; } });
+    });
     var traded = G.traded.map(function (x) { return { slug: x.slug, name: x.name, category: x.cat, symbol: x.p.symbol, tvl: x.p.tvl_usd, mcap: x.p.mcap_usd, fit: Math.exp(vf(x)) }; })
       .sort(function (a, b) { return b.mcap - a.mcap || (a.slug < b.slug ? -1 : 1); });
     var aside = [];
     G.parent.forEach(function (x) { aside.push({ name: x.name, category: x.cat, tvl: x.p.tvl_usd, group: 'Parent recorded', why: 'Above the floor with no token, yet off the house list: DefiLlama records a parent protocol, so any token is the parent\'s.' }); });
-    G.wrapper.forEach(function (x) { aside.push({ name: x.name, category: x.cat, tvl: x.p.tvl_usd, group: 'Wrapper', why: (x.t ? 'Records a token; ' : 'No token; ') + x.wrap + ': its value accrues to a token that already trades.' }); });
+    ['bridge', 'stake', 'exchange', 'wrapped'].forEach(function (k) { G[k].forEach(function (x) { aside.push({ name: x.name, category: x.cat, tvl: x.p.tvl_usd, group: k, why: (x.t ? 'Records a token; ' : 'No token; ') + x.wrap[1] + ': its value accrues to a token that already trades.' }); }); });
     G.nocap.forEach(function (x) { aside.push({ name: x.name, category: x.cat, tvl: x.p.tvl_usd, group: 'Token, no cap', why: 'Records a token (' + (x.p.symbol || x.p.gecko_id) + ') but no market cap: not pre-token, and no price to learn from.' }); });
     aside.sort(function (a, b) { return b.tvl - a.tvl || (a.name < b.name ? -1 : 1); });
     return {
       version: VERSION, as_of: snap.as_of, source: snap.source, floor: snap.floor_usd, n: snap.protocols.length, params: P, gas: GAS,
-      counts: { watch: G.watch.length, early: G.early.length, parent: G.parent.length, traded: G.traded.length, nocap: G.nocap.length, wrapper: G.wrapper.length },
+      counts: Object.keys(G).reduce(function (o, k) { o[k] = G[k].length; return o; }, {}), fingerprint: fingerprint(rows), boot: boot,
       value: { spec: vsel.spec, steps: vsel.steps, best: vt, beta: vf.beta, n: T.length, band: band, honesty: honesty, ltMin: ltMin, ltMax: ltMax },
       odds: { spec: osel.spec, steps: osel.steps, best: osel.best, beta: of.beta, n: S.length, base: mean(S.map(function (x) { return x.t; })), withToken: S.filter(function (x) { return x.t; }).length },
       rows: rows, traded: traded, aside: aside, watch_n: snap.watchlist.length
@@ -304,5 +328,5 @@
     });
   }
 
-  root.RadarModel = { VERSION: VERSION, build: build, boardRows: boardRows, farm: farm, stepText: stepText, gasOf: gasOf, money: money };
+  root.RadarModel = { OTERMS: OTERMS, VERSION: VERSION, build: build, boardRows: boardRows, farm: farm, stepText: stepText, gasOf: gasOf, money: money };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

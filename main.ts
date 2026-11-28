@@ -8,6 +8,7 @@
 
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-board.ts';
 
@@ -67,10 +68,13 @@ const issue = boardIssue();
 if (issue !== null) fail(`the board breaks the gate: ${issue}`);
 
 mkdirSync(out, { recursive: true });
-writeFileSync(join(out, 'board.json'), `${JSON.stringify({ model: radar.version, as_of: radar.as_of, rows })}\n`);
+writeFileSync(join(out, 'board.json'), `${JSON.stringify({ model: radar.version, as_of: radar.as_of, fingerprint: radar.fingerprint, rows })}\n`);
 // The page gets the raw snapshot (to recompute) and board.json's values (to compare against).
 const boardValues = Object.fromEntries(rows.map((r) => [r.slug, r.implied_value_usd]));
-writeFileSync(join(out, 'data.js'), `window.RADAR_SNAPSHOT=${JSON.stringify(snapshot)};\nwindow.RADAR_BOARD=${JSON.stringify(boardValues)};\n`);
+// The model file's sha256 and the board's fingerprint go to the page, which recomputes the fingerprint itself.
+const modelSha = createHash('sha256').update(readFileSync(join(here, 'dashboard', 'model.js'))).digest('hex');
+const meta = { model: radar.version, model_sha256: modelSha, fingerprint: radar.fingerprint };
+writeFileSync(join(out, 'data.js'), `window.RADAR_SNAPSHOT=${JSON.stringify(snapshot)};\nwindow.RADAR_BOARD=${JSON.stringify(boardValues)};\nwindow.RADAR_META=${JSON.stringify(meta)};\n`);
 
 function copyFiles(from: string, to: string): string[] {
   if (!existsSync(from)) return [];

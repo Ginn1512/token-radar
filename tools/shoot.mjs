@@ -12,9 +12,9 @@ import { mkdirSync } from 'node:fs';
 const out = resolve(process.argv[2] ?? 'out');
 const page0 = `file://${out}/dashboard/index.html`;
 const shots = [
-  ['1-board.jpg', ''],
+  ['1-board.jpg', '#x=veda'],
   ['2-detail.jpg', '#p=steakhouse-financial'],
-  ['3-filtered.jpg', '#v=MARGINAL&scope=early&sort=ph&dir=-1'],
+  ['3-filtered.jpg', '#v=MARGINAL&scope=early&sort=plan&dir=-1'],
 ];
 mkdirSync('screenshots', { recursive: true });
 const browser = await chromium.launch();
