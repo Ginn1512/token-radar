@@ -120,14 +120,16 @@
     }).join('') + '</table>';
   }
 
+  /** Axis label for 10^t dollars: $1M, $10M, $100M, $1B, $10B. */
+  function tick(t) { var u = t >= 9 ? ['B', 9] : t >= 6 ? ['M', 6] : ['K', 3]; return '$' + Math.pow(10, t - u[1]) + u[0]; }
   function scatter(r) {
     var W = 500, Ht = 210, pad = 40, pts = R.traded, l = Math.log10;
     var xs = pts.map(function (p) { return l(p.tvl); }).concat(l(r.tvl)), ys = pts.map(function (p) { return l(p.mcap); }).concat(l(r.p10), l(r.p90), l(r.launch));
     var x0 = Math.floor(Math.min.apply(null, xs)), x1 = Math.ceil(Math.max.apply(null, xs)), y0 = Math.floor(Math.min.apply(null, ys)), y1 = Math.ceil(Math.max.apply(null, ys));
     var X = function (v) { return (pad + (v - x0) / (x1 - x0) * (W - pad - 12)).toFixed(1); }, Y = function (v) { return (Ht - 26 - (v - y0) / (y1 - y0) * (Ht - 36)).toFixed(1); };
     var s = '<svg class="ch" viewBox="0 0 ' + W + ' ' + Ht + '" role="img" aria-label="Market cap against TVL">', t;
-    for (t = x0; t <= x1; t++) s += '<line x1="' + X(t) + '" x2="' + X(t) + '" y1="8" y2="' + (Ht - 26) + '" stroke="#212b3f"/><text x="' + X(t) + '" y="' + (Ht - 10) + '" fill="#8590a8" font-size="10" text-anchor="' + (t === x1 ? 'end' : t === x0 ? 'start' : 'middle') + '">' + usd(Math.pow(10, t)).replace('.0', '') + '</text>';
-    for (t = y0; t <= y1; t++) s += '<line x1="' + pad + '" x2="' + (W - 12) + '" y1="' + Y(t) + '" y2="' + Y(t) + '" stroke="#212b3f"/><text x="' + (pad - 4) + '" y="' + (+Y(t) + 3) + '" fill="#8590a8" font-size="10" text-anchor="end">' + usd(Math.pow(10, t)).replace('.0', '') + '</text>';
+    for (t = x0; t <= x1; t++) s += '<line x1="' + X(t) + '" x2="' + X(t) + '" y1="8" y2="' + (Ht - 26) + '" stroke="#212b3f"/><text x="' + X(t) + '" y="' + (Ht - 10) + '" fill="#8590a8" font-size="10" text-anchor="' + (t === x1 ? 'end' : t === x0 ? 'start' : 'middle') + '">' + tick(t) + '</text>';
+    for (t = y0; t <= y1; t++) s += '<line x1="' + pad + '" x2="' + (W - 12) + '" y1="' + Y(t) + '" y2="' + Y(t) + '" stroke="#212b3f"/><text x="' + (pad - 4) + '" y="' + (+Y(t) + 3) + '" fill="#8590a8" font-size="10" text-anchor="end">' + tick(t) + '</text>';
     var a = V.beta[0], b = V.beta[1], ln10 = Math.LN10;
     s += '<line x1="' + X(x0) + '" y1="' + Y((a + b * x0 * ln10) / ln10) + '" x2="' + X(x1) + '" y2="' + Y((a + b * x1 * ln10) / ln10) + '" stroke="#7cc0f8" stroke-dasharray="5 4" opacity=".7"/>';
     pts.forEach(function (p) { var m = p.category === r.category; s += '<circle cx="' + X(l(p.tvl)) + '" cy="' + Y(l(p.mcap)) + '" r="' + (m ? 4 : 2.5) + '" fill="' + (m ? '#b39cff' : '#4a5670') + '"><title>' + esc(p.name) + ': ' + usd(p.mcap) + ' cap, ' + usd(p.tvl) + ' TVL</title></circle>'; });
@@ -171,7 +173,7 @@
 
   function bestFarms() {
     var top = R.rows.filter(function (r) { return r.f.net > 0; }).sort(function (a, b) { return b.f.perHour - a.f.perHour; }).slice(0, 5);
-    $('best').innerHTML = '<h4>Worth farming now · farm()<span>top ' + top.length + ' by net $ an hour, at the settings above the board; every cost and assumption is in the plan</span></h4><div class="bf">' + (top.length ? top.map(function (r) {
+    $('best').innerHTML = '<h4>Worth farming now · farm()<span>top ' + top.length + ' by net $ an hour. They rank low on value but are small: the deposit is a big share of their dollar-days</span></h4><div class="bf">' + (top.length ? top.map(function (r) {
       return '<div data-p="' + esc(r.slug) + '"><b>' + esc(r.name) + '</b> <span class="vd v' + r.f.verdict + '">' + r.f.verdict + '</span><div class="n up">' + usd(r.f.perHour) + '/h · net ' + usd(r.f.net) + '</div><div class="ps">' + r.f.arch + ' on ' + esc(r.f.chain) + ' · $' + r.f.deposit.toLocaleString('en-US') + ' · ' + r.f.days + ' d · rank ' + r.rank + '</div></div>';
     }).join('') : '<p class="note">None clears its costs at these settings.</p>') + '</div>';
   }

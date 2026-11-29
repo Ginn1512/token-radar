@@ -85,3 +85,4 @@ svg.ch{width:100%;height:auto;background:var(--pan);border:1px solid var(--ln);b
 .foot{color:var(--mute);font-size:11.5px;padding:12px 28px 24px;max-width:1500px;margin:0 auto}
 .bf{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}.bf>div{background:var(--pan2);border:1px solid var(--ln2);border-radius:8px;padding:8px 10px;cursor:pointer}.bf>div:hover{border-color:var(--amb)}
 summary{cursor:pointer;list-style:none}summary h4{margin:0}details[open] summary h4{margin-bottom:8px}
+.bf .ps{white-space:normal;max-width:none}

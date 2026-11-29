@@ -26,6 +26,7 @@ for (const [name, hash] of shots) {
   await page.goto(page0 + hash);
   await page.reload();
   await page.waitForTimeout(400);
+  if (name.startsWith('3')) await page.evaluate(() => document.getElementById('evidence').scrollIntoView());
   await page.screenshot({ path: `screenshots/${name}`, type: 'jpeg', quality: 84 });
 }
 await browser.close();
