@@ -211,9 +211,10 @@
     var capital = D * P.risk * days / 365;  // risk premium above the yield the deposit earns itself
     var drop = r.value * share * (D * days) / (r.tvl * 365);
     var net = drop - fees - capital, hours = active / 60, perHour = net / hours;
+    var be = share * (fees + capital) / drop;  // the drop share at which the plan breaks even
     var verdict = net < 0 ? 'SKIP' : perHour >= P.farmPerHour ? 'FARM' : 'MARGINAL';
-    steps.push({ when: 'Budget', do: 'All in: ' + money(fees) + ' of gas and fees and a ' + money(capital) + ' risk charge (' + (P.risk * 100) + '% a year above what the deposit earns, for ' + days + ' days) against an expected drop of ' + money(drop) + ': ' + Math.round(share * 100) + '% of the implied value, times your share of a year of its dollar-days. Net ' + money(net) + ', ' + money(perHour) + ' an hour over ' + hours.toFixed(1) + ' h: ' + verdict + '.', cost: 0, min: 0 });
-    return { chain: chain, gas: gas, arch: A[0], deposit: D, days: days, weeks: weeks, share: share, steps: steps, fees: Math.round(fees * 100) / 100, capital: capital, drop: drop, net: net, hours: hours, perHour: perHour, verdict: verdict };
+    steps.push({ when: 'Budget', do: 'All in: ' + money(fees) + ' of gas and fees and a ' + money(capital) + ' risk charge (' + (P.risk * 100) + '% a year above what the deposit earns, for ' + days + ' days) against an expected drop of ' + money(drop) + ': ' + Math.round(share * 100) + '% of the implied value, times your share of a year of its dollar-days. Net ' + money(net) + ', ' + money(perHour) + ' an hour over ' + hours.toFixed(1) + ' h: ' + verdict + '; it breaks even at a ' + (be * 100).toFixed(1) + '% drop share.', cost: 0, min: 0 });
+    return { be: be, chain: chain, gas: gas, arch: A[0], deposit: D, days: days, weeks: weeks, share: share, steps: steps, fees: Math.round(fees * 100) / 100, capital: capital, drop: drop, net: net, hours: hours, perHour: perHour, verdict: verdict };
   }
   function stepText(s) {
     return s.when + ': ' + s.do + (s.when === 'Budget' ? '' : ' Cost: ' + (s.cost ? money(s.cost) + ' in gas and fees' : 'none') + '. Time: ' + (s.min ? s.min + ' min' : 'none') + '.');
@@ -277,12 +278,16 @@
     var Q = G.watch.concat(G.early, G.parent), bs = bootstrap(T, vsel.spec, S, osel.spec, 60, Q);
     catShare(S, S);
     var of = fitOdds(S, osel.spec), boot = { n: bs.n, value: bs.sum(bs.vb, vf.beta), odds: bs.sum(bs.ob, of.beta) };
+    var medLa = median(S.map(function (q) { return q.la; }));
     var ltMin = Math.min.apply(null, T.map(function (t) { return t.lt; })), ltMax = Math.max.apply(null, T.map(function (t) { return t.lt; }));
 
     var rows = Q.map(function (x, qi) {
       var p = x.p, launch = Math.exp(vf(x)), odds = of(x);
       var r = { slug: p.slug, name: p.name, category: x.cat, chains: p.chains, tvl: p.tvl_usd, chg: p.change_7d, days: x.days, listed: p.listed_at, watch: !!onList[p.slug], off: G.parent.indexOf(x) >= 0, qi: qi,
         launch: launch, odds: odds, value: Math.max(1, Math.round(launch * odds)), catN: T.filter(function (t) { return t.cat === x.cat; }).length };
+      // Dollars added by 7-day growth (vs 0) and by time with no token (vs the median).
+      r.dGrowth = r.value - Math.round(launch * of(Object.assign({}, x, { g: 0 })));
+      r.dAge = r.value - Math.round(launch * of(Object.assign({}, x, { la: medLa })));
       ['p10', 'p25', 'p75', 'p90'].forEach(function (k) { r[k] = Math.max(1, Math.round(r.value * Math.exp(band[k]))); });
       var c = 100, why = [];
       function cut(n, s) { c -= n; why.push('−' + n + ' ' + s); }
