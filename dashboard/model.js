@@ -8,7 +8,7 @@
   var EXCHANGE = /^(Binance|Coinbase|Bybit|Kraken|Bitget|OKX|Bitfinex|Gemini)\b/i;
   var VERSIONED = /\s(V\d+(\.\d+)?|v\d+(\.\d+)?|\d+\.\d+)$/;
   var WRAPPED = /\b(wrapped|staked|staking)\b/i;
-  var P = { catK: 6, ridge: 1, folds: 10, keepGain: 0.01, gMin: -0.5, gMax: 1, deposit: 10000, dropShare: 0.07, weeks: 12, risk: 0.01, farmPerHour: 25 };
+  var P = { catK: 6, ridge: 1, folds: 10, keepGain: 0.01, gMin: -0.5, gMax: 1, sizeShare: 0.005, deposit: 'tvl', dropShare: 0.07, weeks: 12, risk: 0.01, farmPerHour: 25 };
   var GAS = { Ethereum: 3.5, Bitcoin: 2, Tron: 0.6, Cardano: 0.2, Solana: 0.01, Sui: 0.01, Aptos: 0.01, Near: 0.01, Ripple: 0.01, Stellar: 0.01, TON: 0.05 };
   var L2 = /^(Arbitrum|Base|Optimism|Polygon|Linea|Scroll|zkSync Era|Unichain|Blast|Mantle|Ink|Katana|Sonic|Plasma|Monad|Hyperliquid L1|Binance|Avalanche|Berachain|Sei|Celo|xDai|Robinhood Chain|Arc|X Layer|Hemi|Plume Mainnet|Fantom|Flare|Starknet)$/;
   function gasOf(c) { return Object.prototype.hasOwnProperty.call(GAS, c) ? GAS[c] : L2.test(c) ? 0.08 : 0.25; }
@@ -193,7 +193,7 @@
   /** The plan at a deposit, drop share and horizon: cost, time, expected drop, verdict. */
   function farm(r, o) {
     o = o || {};
-    var D = o.deposit === 'tvl' ? Math.max(100, Math.round(r.tvl * 0.0002)) : +o.deposit || P.deposit, share = +o.dropShare || P.dropShare, weeks = +o.weeks || (r.days === null ? P.weeks : r.days < 180 ? 16 : r.days > 730 ? 8 : P.weeks);
+    var D = o.deposit === 'tvl' || !o.deposit ? Math.round(clamp(r.tvl * P.sizeShare, 1000, 50000) / 100) * 100 : +o.deposit, share = +o.dropShare || P.dropShare, weeks = +o.weeks || (r.days === null ? P.weeks : r.days < 180 ? 16 : r.days > 730 ? 8 : P.weeks);
     var near = r.chains.slice(0, 3);
     var chain = near.slice().sort(function (a, b) { return gasOf(a) - gasOf(b) || near.indexOf(a) - near.indexOf(b); })[0] || 'Ethereum';
     var gas = gasOf(chain), A = archOf(r.category), days = weeks * 7, usd = '$' + D.toLocaleString('en-US');
