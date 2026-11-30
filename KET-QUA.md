@@ -30,3 +30,15 @@ Bản 1 `01a224ff-761b-73e6-a45f-fe8eea77bb2c` (commit `b5696a6`), dev 0,960454,
 ## Ghi chú hạng tạm
 - Điểm dev chỉ so với các bảng của nhà tổ chức; nhiều bài cùng thắng 20/20, nên thứ hạng khác nhau ở biên độ thắng. Ba bài đầu: 0,966767. Kết quả thật do vòng chung kết (đấu cặp giữa các bài) quyết định sau 14/12.
 - Kế hoạch: chỉ nộp lại khi có cải tiến đo được (giám khảo cặp thắng rõ hơn), chừa 2 lượt cho 12–13/12.
+
+## Kế hoạch bản 4 (dự kiến 10–12/12, nộp sát hạn; chưa bắt đầu)
+Theo soát của phiên chính sau khi bản 3 tụt. Hai giả thuyết mạnh nhất:
+1. Bản 3 tự mâu thuẫn: 8 dòng đầu đều SKIP khoảng −$150, có "even at 97% / 120% drop" (hoà vốn > 100% là vô nghĩa), trong khi các dòng FARM nằm ở hạng 93–129 và TVL đang giảm.
+2. Bảng bằng chứng ngoài mẫu (kept / not kept) bị gập trên bìa, trong khi top 1–3 đều để mở.
+
+Bản 4 làm từ bản 1 (`b5696a6`), mỗi sửa đổi phải có thực chất:
+- Giữ bảng bằng chứng ngoài mẫu mở trên bìa.
+- Logic farm nhất quán: hạ trần vốn; khi hoà vốn > 100% thì ghi "không thể hoà vốn" thay vì in con số.
+- Có lớp FARM khác 0 nhưng không mâu thuẫn với xếp hạng (nói rõ vì sao).
+- Tên hàm cạnh từng khối, khớp đúng tên trong mã.
+- Chênh 3 bản hiện nằm trong nhiễu (se ≈ 0,008), nên chỉ nộp khi thay đổi đủ lớn; phiên chính sẽ nhắn lúc bắt đầu.
