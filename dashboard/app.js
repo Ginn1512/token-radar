@@ -150,7 +150,7 @@
       '<tr><td>Value if a token launches <span class="w">e^' + V.beta[0].toFixed(2) + ' × TVL^' + V.beta[1].toFixed(3) + ', ' + V.n + ' traded tokens</span></td><td>' + usd(r.launch) + ' (' + (r.launch / r.tvl).toFixed(3) + '× TVL)</td></tr>' +
       '<tr><td>Token odds <span class="w">' + (r.days === null ? 'listing date unknown' : yr(r.days) + ' tracked') + ', ' + esc(r.category) + ', ' + usd(r.tvl) + ' TVL, 7-day ' + (r.chg === null ? 'n/a' : sg(r.chg)) + '</span></td><td>× ' + r.odds.toFixed(3) + '</td></tr>' +
       '<tr class="in"><td>7-day growth effect <span class="w">' + (r.chg === null ? 'unreported, so none' : sg(r.chg) + ' vs a flat week, inside the odds') + '</span></td><td>' + x(r.gx) + '</td></tr>' +
-      '<tr class="in"><td>No-token-time effect <span class="w">' + (r.days === null ? 'undated: one year assumed' : yr(r.days)) + ' against the field\'s ' + O.ageRef.toFixed(1) + '</span></td><td>' + x(r.ax) + '</td></tr>' +
+      '<tr class="in"><td>No-token-time effect <span class="w">' + (r.days === null ? 'undated: one year assumed' : (r.days / 365).toFixed(2) + ' years') + ' vs the field\'s ' + O.ageRef.toFixed(2) + ', inside the odds</span></td><td>' + x(r.ax) + '</td></tr>' +
       '<tr class="t"><td>Implied value, rank ' + r.rank + '</td><td>' + usd(r.value) + '</td></tr><tr><td>Range <span class="w">P10–P90 of held-out misses</span></td><td>' + usd(r.p10) + ' – ' + usd(r.p90) + '</td></tr></table>' +
       '<p class="note">' + (BV[r.slug] === r.value ? '<span class="up">✓</span> ' + r.value.toLocaleString('en-US') + ' USD, recomputed here, equals board.json.' : '✗ board.json carries ' + BV[r.slug]) + ' An estimate, not a launch forecast.</p>' +
       '<h3>Among the tokens that trade</h3>' + scatter(r) +

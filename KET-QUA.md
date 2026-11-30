@@ -58,3 +58,28 @@ Bản 4 làm từ bản 1 (`b5696a6`), mỗi sửa đổi phải có thực ch�
 - Giám khảo cặp v1|v4, 2 lượt đảo vị trí: cả hai chọn v4, cách biệt 2.
 - **Đã nộp** (phiên chính ký, 30/11 ~04:54 UTC): id `01a22acc-dc87-73d7-8ebb-d25af3d7900e`, qua check. Khoảng 06:30 UTC phiên chính đọc dev; nếu thấp hơn 0,9605 thì final về bản 1.
 - Lưu ý: không commit ảnh vào TQHT (luật cấm media), chỉ ghi sha trong NOP.md. Đã gỡ ảnh khỏi gói v4.
+
+## Bản 5 (30/11, làm từ v4 `b723c67`)
+Mục tiêu: chung kết so với các bài mạnh nhất, nên sửa đúng chỗ mà tiêu chí 2–3 của giám khảo hỏi. Giá trị và thứ hạng giữ nguyên
+(fingerprint 84661624, 198 dòng, watchlist 40/40).
+- Tiêu chí 2:
+  - `moved()` trong `build()` tính cho mỗi dòng hệ số nhân của tăng trưởng 7 ngày (so với một tuần phẳng) và của thời gian chưa có token
+    (so với mức trung bình của các giao thức). Hệ số in dưới cột 7d và No token for, có trong ngăn chi tiết và trong board.json
+    (`growth_multiplier`, `no_token_age_multiplier`).
+  - Câu công thức nêu hệ số logit (+0,56 tuổi, −0,54 tăng trưởng) và giải thích dấu âm: các giao thức đã ghi nhận token có tuần yếu hơn.
+  - Bỏ chữ "failed" và chữ đỏ "not kept"; thay bằng "unused" màu xám.
+- Tiêu chí 3 (`farm()`):
+  - phần TVL mà khoản gửi chiếm;
+  - ngưỡng thoát bằng đô (TVL dưới 75 % ảnh chụp);
+  - mức gửi hoà vốn ngay trên hàng ("pays from $900" hoặc "no deposit pays").
+- Bỏ nút CSV và rút gọn tab Method để dossier vừa 65.536 byte: 65.445 byte, mọi tệp nguyên vẹn.
+- Máy kiểm 198 dòng, 0 lệch: giá trị = launch × odds = board.json; hoà vốn đúng ngưỡng ±$100; "no deposit pays" lỗ cả ở $10 triệu;
+  ngưỡng thoát = 75 % TVL; dấu hệ số tăng trưởng khớp hệ số âm; bước farm trên trang = board.json.
+- Chạy 2 lần (TZ/LANG khác nhau) giống hệt byte. Bảng không tràn ở 1440 px. Ảnh 338/216/315 KB.
+- Giám khảo cặp v4|v5 theo đúng lời giám khảo, 2 vòng × 2 lượt đảo vị trí: cả 4 lượt chọn v5, cách biệt 2. Quyết ở tiêu chí 2, cộng
+  thêm tiêu chí 3; v4 chỉ nhỉnh ở tiêu chí 4 (có CSV). Vòng 2 chấm sau khi sửa ba lỗi vòng 1 bắt được: hệ số xanh dưới % đỏ, nhãn
+  "of which", thẻ KPI không có số.
+- Điểm yếu còn lại (giám khảo nêu, chưa sửa):
+  - ở mặc định 0 FARM, 5 dòng đầu đều SKIP;
+  - kế hoạch theo khuôn từng loại giao thức;
+  - dấu tăng trưởng ngược trực giác (đã có câu giải thích).
