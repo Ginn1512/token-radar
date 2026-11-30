@@ -14,7 +14,7 @@ const page0 = `file://${out}/dashboard/index.html`;
 const shots = [
   ['1-board.jpg', '#x=veda'],
   ['2-detail.jpg', '#p=steakhouse-financial'],
-  ['3-filtered.jpg', '#v=FARM&sort=plan&dir=-1&x=nucleus&ev=1'],
+  ['3-filtered.jpg', '#v=MARGINAL&scope=early&sort=plan&dir=-1&x=nucleus'],
 ];
 mkdirSync('screenshots', { recursive: true });
 const browser = await chromium.launch();
@@ -26,7 +26,7 @@ for (const [name, hash] of shots) {
   await page.goto(page0 + hash);
   await page.reload();
   await page.waitForTimeout(400);
-  if (name.startsWith('3')) await page.evaluate(() => document.getElementById('evidence').scrollIntoView());
+  if (name.startsWith('3')) await page.evaluate(() => document.getElementById('tabs').scrollIntoView());
   await page.screenshot({ path: `screenshots/${name}`, type: 'jpeg', quality: 84 });
 }
 await browser.close();

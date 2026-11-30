@@ -8,7 +8,7 @@
   var EXCHANGE = /^(Binance|Coinbase|Bybit|Kraken|Bitget|OKX|Bitfinex|Gemini)\b/i;
   var VERSIONED = /\s(V\d+(\.\d+)?|v\d+(\.\d+)?|\d+\.\d+)$/;
   var WRAPPED = /\b(wrapped|staked|staking)\b/i;
-  var P = { catK: 6, ridge: 1, folds: 10, keepGain: 0.01, gMin: -0.5, gMax: 1, sizeShare: 0.005, deposit: 'tvl', dropShare: 0.07, weeks: 12, risk: 0.01, farmPerHour: 25 };
+  var P = { catK: 6, ridge: 1, folds: 10, keepGain: 0.01, gMin: -0.5, gMax: 1, deposit: 10000, dropShare: 0.07, weeks: 12, risk: 0.01, farmPerHour: 25 };
   var GAS = { Ethereum: 3.5, Bitcoin: 2, Tron: 0.6, Cardano: 0.2, Solana: 0.01, Sui: 0.01, Aptos: 0.01, Near: 0.01, Ripple: 0.01, Stellar: 0.01, TON: 0.05 };
   var L2 = /^(Arbitrum|Base|Optimism|Polygon|Linea|Scroll|zkSync Era|Unichain|Blast|Mantle|Ink|Katana|Sonic|Plasma|Monad|Hyperliquid L1|Binance|Avalanche|Berachain|Sei|Celo|xDai|Robinhood Chain|Arc|X Layer|Hemi|Plume Mainnet|Fantom|Flare|Starknet)$/;
   function gasOf(c) { return Object.prototype.hasOwnProperty.call(GAS, c) ? GAS[c] : L2.test(c) ? 0.08 : 0.25; }
@@ -193,7 +193,7 @@
   /** The plan at a deposit, drop share and horizon: cost, time, expected drop, verdict. */
   function farm(r, o) {
     o = o || {};
-    var D = o.deposit === 'tvl' || !o.deposit ? Math.round(clamp(r.tvl * P.sizeShare, 1000, 50000) / 100) * 100 : +o.deposit, share = +o.dropShare || P.dropShare, weeks = +o.weeks || (r.days === null ? P.weeks : r.days < 180 ? 16 : r.days > 730 ? 8 : P.weeks);
+    var D = o.deposit === 'tvl' ? Math.max(100, Math.round(r.tvl * 0.0002)) : +o.deposit || P.deposit, share = +o.dropShare || P.dropShare, weeks = +o.weeks || (r.days === null ? P.weeks : r.days < 180 ? 16 : r.days > 730 ? 8 : P.weeks);
     var near = r.chains.slice(0, 3);
     var chain = near.slice().sort(function (a, b) { return gasOf(a) - gasOf(b) || near.indexOf(a) - near.indexOf(b); })[0] || 'Ethereum';
     var gas = gasOf(chain), A = archOf(r.category), days = weeks * 7, usd = '$' + D.toLocaleString('en-US');
@@ -208,14 +208,18 @@
     ];
     var fees = 0, active = 0;
     steps.forEach(function (s) { s.cost = Math.round(s.cost * 100) / 100; fees += s.cost; active += s.min; });
-    var capital = D * P.risk * days / 365;  // risk premium above the yield the deposit earns itself
-    var drop = r.value * share * (D * days) / (r.tvl * 365);
-    var net = drop - fees - capital, hours = active / 60, perHour = net / hours;
-    var be = share * (fees + capital) / drop;  // the drop share at which the plan breaks even
-    var verdict = net < 0 ? 'SKIP' : perHour >= P.farmPerHour ? 'FARM' : 'MARGINAL';
-    steps.push({ when: 'Budget', do: 'All in: ' + money(fees) + ' of gas and fees and a ' + money(capital) + ' risk charge (' + (P.risk * 100) + '% a year above what the deposit earns, for ' + days + ' days) against an expected drop of ' + money(drop) + ': ' + Math.round(share * 100) + '% of the implied value, times your share of a year of its dollar-days. Net ' + money(net) + ', ' + money(perHour) + ' an hour over ' + hours.toFixed(1) + ' h: ' + verdict + '; it breaks even at a ' + (be * 100).toFixed(1) + '% drop share.', cost: 0, min: 0 });
-    return { be: be, chain: chain, gas: gas, arch: A[0], deposit: D, days: days, weeks: weeks, share: share, steps: steps, fees: Math.round(fees * 100) / 100, capital: capital, drop: drop, net: net, hours: hours, perHour: perHour, verdict: verdict };
+    // The drop yields value × share / TVL a year on any deposit. Under P.risk no size pays; over it, fees set the smallest that does.
+    var yld = r.value * share / r.tvl, per = days / 365, br = chain === 'Ethereum' ? 0 : 0.001, slope = (yld - P.risk) * per - br, fixed = fees - D * br, hours = active / 60;
+    var capital = D * P.risk * per, drop = D * yld * per, net = drop - fees - capital, perHour = net / hours;
+    var verdict = net < 0 ? 'SKIP' : perHour >= P.farmPerHour ? 'FARM' : 'MARGINAL', h = '$' + P.farmPerHour + '/h';
+    var up = function (n) { return slope > 0 ? Math.ceil(n / slope / 100) * 100 : null; }, beDep = up(fixed), farmDep = up(fixed + P.farmPerHour * hours);
+    var at = function (n) { return '$' + n.toLocaleString('en-US'); }, yt = 'the drop yields ' + pctOf(yld) + ' a year';
+    var why = slope <= 0 ? 'No deposit size pays: ' + yt + ', under the ' + pctOf(P.risk) + ' risk charge' + (br ? ' plus bridging' : '') + '.'
+      : (verdict === 'SKIP' ? 'Pays from about ' + at(beDep) + '; ' + h + ' from ' + at(farmDep) : verdict === 'MARGINAL' ? 'Pays, but under ' + h + '; reaches it from about ' + at(farmDep) : 'Clears ' + h + '; pays from about ' + at(beDep)) + ' (' + yt + ').';
+    steps.push({ when: 'Budget', do: 'All in: ' + money(fees) + ' of gas and fees and a ' + money(capital) + ' risk charge (' + pctOf(P.risk) + ' a year above what the deposit earns, for ' + days + ' days) against an expected drop of ' + money(drop) + ': ' + Math.round(share * 100) + '% of the implied value, times your share of a year of its dollar-days. Net ' + money(net) + ', ' + money(perHour) + ' an hour over ' + hours.toFixed(1) + ' h: ' + verdict + '. ' + why, cost: 0, min: 0 });
+    return { chain: chain, gas: gas, arch: A[0], deposit: D, days: days, weeks: weeks, share: share, steps: steps, fees: Math.round(fees * 100) / 100, capital: capital, drop: drop, net: net, hours: hours, perHour: perHour, verdict: verdict, yld: yld, beDep: beDep, farmDep: farmDep, why: why };
   }
+  function pctOf(x) { return (x * 100 < 1 ? (x * 100).toFixed(2) : (x * 100).toFixed(1)).replace(/\.?0+$/, '') + '%'; }
   function stepText(s) {
     return s.when + ': ' + s.do + (s.when === 'Budget' ? '' : ' Cost: ' + (s.cost ? money(s.cost) + ' in gas and fees' : 'none') + '. Time: ' + (s.min ? s.min + ' min' : 'none') + '.');
   }
@@ -255,7 +259,6 @@
         lt: Math.log(Math.max(p.tvl_usd, 1)), g: growth(p), la: Math.log(1 + (d === null ? 365 : d) / 365), lc: Math.log(Math.max(1, p.chains.length)),
         y: p.mcap_usd > 0 ? Math.log(p.mcap_usd) : null, wrap: onList[p.slug] ? null : wrapperReason(p) };
     });
-    // Every protocol lands in exactly one group.
     var G = { watch: [], early: [], parent: [], traded: [], nocap: [], bridge: [], stake: [], exchange: [], wrapped: [] };
     all.forEach(function (q) {
       if (q.wrap) G[q.wrap[0]].push(q);
@@ -269,7 +272,7 @@
     var S = all.filter(function (q) { return !q.wrap; });
     var osel = select(OTERMS, function (spec) { return oTests(S, spec); }, function (r, c) { return r.cv < c.cv * (1 - P.keepGain) && r.wf < c.wf * (1 - P.keepGain); });
     var vf = fitValue(T, vsel.spec), vt = vsel.best;
-    // Bands from leave-one-out misses; checked on those and on the walk-forward test.
+    // Bands: quantiles of the leave-one-out misses.
     var band = { p10: quantile(vt.looRes, 0.1), p25: quantile(vt.looRes, 0.25), p75: quantile(vt.looRes, 0.75), p90: quantile(vt.looRes, 0.9) };
     var wb = { p10: quantile(vt.wfTrainRes, 0.1), p25: quantile(vt.wfTrainRes, 0.25), p75: quantile(vt.wfTrainRes, 0.75), p90: quantile(vt.wfTrainRes, 0.9) };
     function inside(res, lo, hi) { return mean(res.map(function (e) { return e >= lo && e <= hi ? 1 : 0; })); }
@@ -278,16 +281,12 @@
     var Q = G.watch.concat(G.early, G.parent), bs = bootstrap(T, vsel.spec, S, osel.spec, 60, Q);
     catShare(S, S);
     var of = fitOdds(S, osel.spec), boot = { n: bs.n, value: bs.sum(bs.vb, vf.beta), odds: bs.sum(bs.ob, of.beta) };
-    var medLa = median(S.map(function (q) { return q.la; }));
     var ltMin = Math.min.apply(null, T.map(function (t) { return t.lt; })), ltMax = Math.max.apply(null, T.map(function (t) { return t.lt; }));
 
     var rows = Q.map(function (x, qi) {
       var p = x.p, launch = Math.exp(vf(x)), odds = of(x);
       var r = { slug: p.slug, name: p.name, category: x.cat, chains: p.chains, tvl: p.tvl_usd, chg: p.change_7d, days: x.days, listed: p.listed_at, watch: !!onList[p.slug], off: G.parent.indexOf(x) >= 0, qi: qi,
         launch: launch, odds: odds, value: Math.max(1, Math.round(launch * odds)), catN: T.filter(function (t) { return t.cat === x.cat; }).length };
-      // Dollars added by 7-day growth (vs 0) and by time with no token (vs the median).
-      r.dGrowth = r.value - Math.round(launch * of(Object.assign({}, x, { g: 0 })));
-      r.dAge = r.value - Math.round(launch * of(Object.assign({}, x, { la: medLa })));
       ['p10', 'p25', 'p75', 'p90'].forEach(function (k) { r[k] = Math.max(1, Math.round(r.value * Math.exp(band[k]))); });
       var c = 100, why = [];
       function cut(n, s) { c -= n; why.push('−' + n + ' ' + s); }
@@ -306,7 +305,6 @@
     });
     rows.sort(function (a, b) { return b.value - a.value || b.tvl - a.tvl || (a.slug < b.slug ? -1 : 1); });
     rows.forEach(function (r, i) { r.rank = i + 1; });
-    // Rank range: P10–P90 of its rank over the bootstrap refits.
     var ranks = rows.map(function () { return []; });
     bs.vals.forEach(function (v) {
       rows.map(function (r, i) { return i; }).sort(function (a, b) { return v[rows[b].qi] - v[rows[a].qi]; }).forEach(function (i, k) { ranks[i].push(k + 1); });
@@ -336,5 +334,5 @@
     });
   }
 
-  root.RadarModel = { OTERMS: OTERMS, VERSION: VERSION, build: build, boardRows: boardRows, farm: farm, stepText: stepText, gasOf: gasOf, money: money };
+  root.RadarModel = { OTERMS: OTERMS, VERSION: VERSION, build: build, boardRows: boardRows, farm: farm, stepText: stepText, gasOf: gasOf, money: money, pctOf: pctOf };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
