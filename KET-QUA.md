@@ -43,7 +43,7 @@ Bản 4 làm từ bản 1 (`b5696a6`), mỗi sửa đổi phải có thực ch�
 - Tên hàm cạnh từng khối, khớp đúng tên trong mã.
 - Chênh 3 bản hiện nằm trong nhiễu (se ≈ 0,008), nên chỉ nộp khi thay đổi đủ lớn; phiên chính sẽ nhắn lúc bắt đầu.
 
-## Bản 4 đã làm (30/11, chờ phiên chính ký và nộp)
+## Bản 4 đã làm (30/11)
 - Commit `b723c67` trên main. Gói ở TQHT `kiem-tien/makefun/goi/token-radar-v4/` (bundle, transcripts, NOP.md có sha256). Đã nhắn phiên chính.
 - Làm từ bản 1:
   - Logic farm theo lợi suất airdrop (giá trị × tỷ lệ drop / TVL mỗi năm) so với phí rủi ro 1%/năm.
@@ -56,3 +56,5 @@ Bản 4 làm từ bản 1 (`b5696a6`), mỗi sửa đổi phải có thực ch�
 - Ở mặc định $10.000: 0 FARM, 21 MARGINAL, 177 SKIP (giữ như bản 1). Có 42 dòng có lãi nếu gửi đủ lớn. Không ép ra lớp FARM, vì bản 3 làm vậy và bị chấm thấp.
 - `makefun check` (kit 77): 14/14. Dossier text 65.376 byte. Chạy 2 lần giống hệt.
 - Giám khảo cặp v1|v4, 2 lượt đảo vị trí: cả hai chọn v4, cách biệt 2.
+- **Đã nộp** (phiên chính ký, 30/11 ~04:54 UTC): id `01a22acc-dc87-73d7-8ebb-d25af3d7900e`, qua check. Khoảng 06:30 UTC phiên chính đọc dev; nếu thấp hơn 0,9605 thì final về bản 1.
+- Lưu ý: không commit ảnh vào TQHT (luật cấm media), chỉ ghi sha trong NOP.md. Đã gỡ ảnh khỏi gói v4.
