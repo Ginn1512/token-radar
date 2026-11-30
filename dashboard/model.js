@@ -209,7 +209,7 @@
     var fees = 0, active = 0;
     steps.forEach(function (s) { s.cost = Math.round(s.cost * 100) / 100; fees += s.cost; active += s.min; });
     // The drop yields value × share / TVL a year on any deposit. Under P.risk no size pays; over it, fees set the smallest that does.
-    var yld = r.value * share / r.tvl, per = days / 365, br = chain === 'Ethereum' ? 0 : 0.001, slope = (yld - P.risk) * per - br, fixed = fees - D * br, hours = active / 60;
+    var yld = r.value * share / r.tvl, per = days / 365, br = chain === 'Ethereum' ? 0 : 0.001, slope = (yld - P.risk) * per - br, fixed = fees - D * br, hours = Math.round(active / 6) / 10;
     var capital = D * P.risk * per, drop = D * yld * per, net = drop - fees - capital, perHour = net / hours;
     var verdict = net < 0 ? 'SKIP' : perHour >= P.farmPerHour ? 'FARM' : 'MARGINAL', h = '$' + P.farmPerHour + '/h';
     var up = function (n) { return slope > 0 ? Math.ceil(n / slope / 100) * 100 : null; }, beDep = up(fixed), farmDep = up(fixed + P.farmPerHour * hours);
