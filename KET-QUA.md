@@ -83,3 +83,20 @@ Mục tiêu: chung kết so với các bài mạnh nhất, nên sửa đúng ch�
   - ở mặc định 0 FARM, 5 dòng đầu đều SKIP;
   - kế hoạch theo khuôn từng loại giao thức;
   - dấu tăng trưởng ngược trực giác (đã có câu giải thích).
+- **Đã nộp** (phiên chính ký, 30/11 ~06:25 UTC): id `01a22b20…`, dev **0,950583** (khoảng 0,936–0,965), thấp hơn bản 1 (0,960454),
+  nên bản 1 vẫn là bài chính thức (`final`).
+
+## Bài học sau 5 lượt nộp
+| Bản | Dev | Giám khảo giả |
+|---|---|---|
+| 1 | **0,960454** | (mốc) |
+| 2 | 0,958843 | thua sát top 10 |
+| 3 | 0,951425 | chọn v3 |
+| 4 | 0,959650 | chọn v4 (2/2) |
+| 5 | 0,950583 | chọn v5 (4/4, cách biệt 2) |
+
+- Ba bản thêm chi tiết (3, 4, 5) đều bị máy chủ chấm thấp hơn bản 1, trong khi giám khảo cặp tự dựng lần nào cũng chọn bản mới.
+- Giám khảo cặp của mình lệch một chiều: nó thưởng cho chữ và tầng thông tin thêm vào, còn giám khảo thật thì không.
+  Không dùng nó để quyết nộp nữa. Chỉ dùng để bắt lỗi rõ (số vênh, chữ cắt, bảng tràn).
+- Bản 6 chỉ làm nếu có giả thuyết ngược và kiểm được: gọn hơn bản 1 (ít chữ, bìa thoáng, giữ phần mạnh nhất), không thêm tầng.
+  Còn 5 lượt tới 14/12.
