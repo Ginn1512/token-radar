@@ -1,14 +1,14 @@
-/* Token Radar model radar-3: implied value = launch value (fitted on traded tokens) x token odds (peers' record).
+/* Token Radar model radar-5: implied value = launch value (fitted on traded tokens) x token odds (peers' record).
    main.ts runs this file to write board.json; the page runs it again on the raw snapshot. No imports. */
 (function (root) {
   'use strict';
-  var VERSION = 'radar-3';
+  var VERSION = 'radar-5';
   var DAY = 86400000;
   var WRAPPER_CATEGORIES = ['Bridge', 'Canonical Bridge', 'Liquid Staking', 'Liquid Restaking', 'Restaked BTC', 'CEX'];
   var EXCHANGE = /^(Binance|Coinbase|Bybit|Kraken|Bitget|OKX|Bitfinex|Gemini)\b/i;
   var VERSIONED = /\s(V\d+(\.\d+)?|v\d+(\.\d+)?|\d+\.\d+)$/;
   var WRAPPED = /\b(wrapped|staked|staking)\b/i;
-  var P = { catK: 6, ridge: 1, folds: 10, keepGain: 0.01, gMin: -0.5, gMax: 1, deposit: 10000, dropShare: 0.07, weeks: 12, risk: 0.01, farmPerHour: 25 };
+  var P = { catK: 6, ridge: 1, folds: 10, keepGain: 0.01, gMin: -0.5, gMax: 1, deposit: 10000, dropShare: 0.07, weeks: 12, risk: 0.01, farmPerHour: 25, exitDrop: 0.25 };
   var GAS = { Ethereum: 3.5, Bitcoin: 2, Tron: 0.6, Cardano: 0.2, Solana: 0.01, Sui: 0.01, Aptos: 0.01, Near: 0.01, Ripple: 0.01, Stellar: 0.01, TON: 0.05 };
   var L2 = /^(Arbitrum|Base|Optimism|Polygon|Linea|Scroll|zkSync Era|Unichain|Blast|Mantle|Ink|Katana|Sonic|Plasma|Monad|Hyperliquid L1|Binance|Avalanche|Berachain|Sei|Celo|xDai|Robinhood Chain|Arc|X Layer|Hemi|Plume Mainnet|Fantom|Flare|Starknet)$/;
   function gasOf(c) { return Object.prototype.hasOwnProperty.call(GAS, c) ? GAS[c] : L2.test(c) ? 0.08 : 0.25; }
@@ -144,7 +144,7 @@
       beta = ridgeFit(X, zz, w, P.ridge);
     }
     var f = function (q) { return sigmoid(dot(beta, orow(q, spec, z))); };
-    f.beta = beta;
+    f.beta = beta; f.z = z;
     return f;
   }
   function brier(S, f) { return mean(S.map(function (q) { var e = f(q) - q.t; return e * e; })); }
@@ -162,7 +162,7 @@
     var split = walkSplit(S);
     catShare(split.train, S);
     var g = fitOdds(split.train, spec);
-    return { cv: brier(S, cvf), wf: brier(split.test, g), cvCalled: called(S, cvf), wfCalled: called(split.test, g) };
+    return { cv: brier(S, cvf), wf: brier(split.test, g), wfCalled: called(split.test, g) };
   }
 
   /** Forward selection: walk the terms in order, keep one only if both held-out scores improve. */
@@ -189,8 +189,9 @@
   var USE = ['use', null, 'Make NAME\'s core action on CHAIN with the deposit (deposit, mint or pay: whatever its app leads with)', 'Repeat the core action with a small amount', 'Withdraw'];
   function archOf(cat) { for (var i = 0; i < ARCH.length; i++) if (ARCH[i][1].test(cat)) return ARCH[i]; return USE; }
   function money(n) { return (n < 0 ? '−$' : '$') + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function big(n) { return n >= 1e9 ? '$' + (n / 1e9).toFixed(2) + 'B' : n >= 1e6 ? '$' + (n / 1e6).toFixed(1) + 'M' : '$' + Math.round(n / 1e3) + 'K'; }
 
-  /** The plan at a deposit, drop share and horizon: cost, time, expected drop, verdict. */
+  /** The plan at a deposit, drop share and horizon: cost, time, expected drop, verdict, all from this row's own figures. */
   function farm(r, o) {
     o = o || {};
     var D = o.deposit === 'tvl' ? Math.max(100, Math.round(r.tvl * 0.0002)) : +o.deposit || P.deposit, share = +o.dropShare || P.dropShare, weeks = +o.weeks || (r.days === null ? P.weeks : r.days < 180 ? 16 : r.days > 730 ? 8 : P.weeks);
@@ -198,12 +199,12 @@
     var chain = near.slice().sort(function (a, b) { return gasOf(a) - gasOf(b) || near.indexOf(a) - near.indexOf(b); })[0] || 'Ethereum';
     var gas = gasOf(chain), A = archOf(r.category), days = weeks * 7, usd = '$' + D.toLocaleString('en-US');
     var fill = function (s) { return s.replace(/NAME/g, r.name).replace(/CHAIN/g, chain); };
-    var bridge = chain === 'Ethereum' ? 0 : 1 + D * 0.0005;
+    var bridge = chain === 'Ethereum' ? 0 : 1 + D * 0.0005, ofTvl = D / r.tvl * 100, exitAt = r.tvl * (1 - P.exitDrop);
     var steps = [
       { when: 'Day 0', do: 'Fund a fresh wallet that holds only this farm and move ' + usd + ' of USDC to ' + chain + (chain === 'Ethereum' ? '' : ' through a canonical or major bridge') + '. Open ' + r.name + ' from its DefiLlama listing, never from a reply or an ad.', cost: bridge + gas, min: 15 },
-      { when: 'Day 0', do: fill(A[2]) + ': ' + usd + ', approve and deposit.', cost: gas * (A[0] === 'dex' ? 3 : 2), min: A[0] === 'rwa' ? 60 : 10 },
+      { when: 'Day 0', do: fill(A[2]) + ': ' + usd + ', approve and deposit. That is ' + (ofTvl < 0.01 ? ofTvl.toPrecision(1) : ofTvl.toFixed(2)) + '% of its ' + big(r.tvl) + ' TVL, the share of any drop it earns.', cost: gas * (A[0] === 'dex' ? 3 : 2), min: A[0] === 'rwa' ? 60 : 10 },
       { when: 'Weekly ×' + weeks, do: fill(A[3]) + ' once a week, and log the transaction hash and any points shown, so a later claim can be checked against what you did.', cost: gas * (A[0] === 'dex' || A[0] === 'perp' ? 2 : 1) * weeks, min: 6 * weeks },
-      { when: 'Any day', do: 'Exit early if DefiLlama shows its TVL down more than 25% in a week (now ' + (r.chg === null ? 'unreported' : (r.chg >= 0 ? '+' : '') + r.chg.toFixed(1) + '%' + (r.chg <= -20 ? ', already near it: start only if next week holds' : '')) + ') or a token claim opens; claim only from the official domain and never pay to claim.', cost: 0, min: 0 },
+      { when: 'Any day', do: 'Exit early if its DefiLlama TVL falls under ' + big(exitAt) + ' (' + Math.round(P.exitDrop * 100) + '% below ' + big(r.tvl) + ' in a week; 7-day change now ' + (r.chg === null ? 'unreported' : (r.chg >= 0 ? '+' : '') + r.chg.toFixed(1) + '%' + (r.chg <= -20 ? ', already near it: start only if next week holds' : '')) + ') or a token claim opens; claim only from the official domain and never pay to claim.', cost: 0, min: 0 },
       { when: 'Day ' + days, do: fill(A[4] || 'Withdraw') + ' the ' + usd + ' and bridge it back: ' + days + ' days held' + (r.days === null ? '' : ', ' + (r.days < 180 ? 'longer: a young protocol counts early users longest' : r.days > 730 ? 'shorter: ' + (r.days / 365).toFixed(1) + ' years with no token, so a cheap test' : 'a typical points season')) + '.', cost: gas * 2 + bridge, min: 20 }
     ];
     var fees = 0, active = 0;
@@ -217,14 +218,14 @@
     var why = slope <= 0 ? 'No deposit size pays: ' + yt + ', under the ' + pctOf(P.risk) + ' risk charge' + (br ? ' plus bridging' : '') + '.'
       : (verdict === 'SKIP' ? 'Pays from about ' + at(beDep) + '; ' + h + ' from ' + at(farmDep) : verdict === 'MARGINAL' ? 'Pays, but under ' + h + '; reaches it from about ' + at(farmDep) : 'Clears ' + h + '; pays from about ' + at(beDep)) + ' (' + yt + ').';
     steps.push({ when: 'Budget', do: 'All in: ' + money(fees) + ' of gas and fees and a ' + money(capital) + ' risk charge (' + pctOf(P.risk) + ' a year above what the deposit earns, for ' + days + ' days) against an expected drop of ' + money(drop) + ': ' + Math.round(share * 100) + '% of the implied value, times your share of a year of its dollar-days. Net ' + money(net) + ', ' + money(perHour) + ' an hour over ' + hours.toFixed(1) + ' h: ' + verdict + '. ' + why, cost: 0, min: 0 });
-    return { chain: chain, gas: gas, arch: A[0], deposit: D, days: days, weeks: weeks, share: share, steps: steps, fees: Math.round(fees * 100) / 100, capital: capital, drop: drop, net: net, hours: hours, perHour: perHour, verdict: verdict, yld: yld, beDep: beDep, farmDep: farmDep, why: why };
+    return { chain: chain, gas: gas, arch: A[0], deposit: D, days: days, weeks: weeks, share: share, steps: steps, fees: Math.round(fees * 100) / 100, capital: capital, drop: drop, net: net, hours: hours, perHour: perHour, verdict: verdict, yld: yld, beDep: beDep, farmDep: farmDep, why: why, exitAt: exitAt };
   }
   function pctOf(x) { return (x * 100 < 1 ? (x * 100).toFixed(2) : (x * 100).toFixed(1)).replace(/\.?0+$/, '') + '%'; }
   function stepText(s) {
     return s.when + ': ' + s.do + (s.when === 'Budget' ? '' : ' Cost: ' + (s.cost ? money(s.cost) + ' in gas and fees' : 'none') + '. Time: ' + (s.min ? s.min + ' min' : 'none') + '.');
   }
 
-  /** FNV-1a of "slug:value" lines, printed by main.ts and the page alike. */
+  /** FNV-1a of "slug:value" lines. */
   function fingerprint(rows) {
     var h = 0x811c9dc5, s = rows.map(function (r) { return r.slug + ':' + r.value; }).join('\n');
     for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
@@ -277,16 +278,20 @@
     var wb = { p10: quantile(vt.wfTrainRes, 0.1), p25: quantile(vt.wfTrainRes, 0.25), p75: quantile(vt.wfTrainRes, 0.75), p90: quantile(vt.wfTrainRes, 0.9) };
     function inside(res, lo, hi) { return mean(res.map(function (e) { return e >= lo && e <= hi ? 1 : 0; })); }
     var honesty = { loo50: inside(vt.looRes, band.p25, band.p75), loo80: inside(vt.looRes, band.p10, band.p90), wf50: inside(vt.wfRes, wb.p25, wb.p75), wf80: inside(vt.wfRes, wb.p10, wb.p90),
-      within3: mean(vt.looRes.map(function (e) { return Math.abs(e) <= Math.log(3) ? 1 : 0; })), wfWithin3: mean(vt.wfRes.map(function (e) { return Math.abs(e) <= Math.log(3) ? 1 : 0; })), wfN: vt.wfRes.length };
+      wfN: vt.wfRes.length };
     var Q = G.watch.concat(G.early, G.parent), bs = bootstrap(T, vsel.spec, S, osel.spec, 60, Q);
     catShare(S, S);
     var of = fitOdds(S, osel.spec), boot = { n: bs.n, value: bs.sum(bs.vb, vf.beta), odds: bs.sum(bs.ob, of.beta) };
     var ltMin = Math.min.apply(null, T.map(function (t) { return t.lt; })), ltMax = Math.max.apply(null, T.map(function (t) { return t.lt; }));
+    // What one input multiplies a row's implied value by: the row against itself with that input at a reference.
+    var ageRef = of.z.la[0];
+    function moved(x, k, v) { var y = Object.assign({}, x); y[k] = v; return Math.exp(vf(x) - vf(y)) * of(x) / of(y); }
 
     var rows = Q.map(function (x, qi) {
       var p = x.p, launch = Math.exp(vf(x)), odds = of(x);
       var r = { slug: p.slug, name: p.name, category: x.cat, chains: p.chains, tvl: p.tvl_usd, chg: p.change_7d, days: x.days, listed: p.listed_at, watch: !!onList[p.slug], off: G.parent.indexOf(x) >= 0, qi: qi,
-        launch: launch, odds: odds, value: Math.max(1, Math.round(launch * odds)), catN: T.filter(function (t) { return t.cat === x.cat; }).length };
+        launch: launch, odds: odds, value: Math.max(1, Math.round(launch * odds)), catN: T.filter(function (t) { return t.cat === x.cat; }).length,
+        gx: moved(x, 'g', 0), ax: moved(x, 'la', ageRef) };
       ['p10', 'p25', 'p75', 'p90'].forEach(function (k) { r[k] = Math.max(1, Math.round(r.value * Math.exp(band[k]))); });
       var c = 100, why = [];
       function cut(n, s) { c -= n; why.push('−' + n + ' ' + s); }
@@ -320,17 +325,19 @@
       version: VERSION, as_of: snap.as_of, source: snap.source, floor: snap.floor_usd, n: snap.protocols.length, params: P, gas: GAS,
       counts: Object.keys(G).reduce(function (o, k) { o[k] = G[k].length; return o; }, {}), fingerprint: fingerprint(rows), boot: boot,
       value: { spec: vsel.spec, steps: vsel.steps, best: vt, beta: vf.beta, n: T.length, band: band, honesty: honesty, ltMin: ltMin, ltMax: ltMax },
-      odds: { spec: osel.spec, steps: osel.steps, best: osel.best, beta: of.beta, n: S.length, base: mean(S.map(function (x) { return x.t; })), withToken: S.filter(function (x) { return x.t; }).length },
+      odds: { spec: osel.spec, steps: osel.steps, best: osel.best, beta: of.beta, n: S.length, base: mean(S.map(function (x) { return x.t; })), withToken: S.filter(function (x) { return x.t; }).length, ageRef: Math.exp(ageRef) - 1 },
       rows: rows, traded: traded, aside: aside, watch_n: snap.watchlist.length
     };
   }
 
   function boardRows(R) {
+    var two = function (n) { return Math.round(n * 100) / 100; };
     return R.rows.map(function (r) {
       return { slug: r.slug, name: r.name, rank: r.rank, implied_value_usd: r.value, value_if_launch_usd: Math.round(r.launch), token_odds: Math.round(r.odds * 1e4) / 1e4,
-        range_p25_usd: r.p25, range_p75_usd: r.p75, range_p10_usd: r.p10, range_p90_usd: r.p90, confidence: r.conf, watchlist: r.watch, category: r.category,
-        tvl_usd: r.tvl, change_7d: r.chg, days_tracked: r.days, farm_verdict: r.plan.verdict, farm_net_usd: Math.round(r.plan.net * 100) / 100,
-        farm_net_per_hour_usd: Math.round(r.plan.perHour * 100) / 100, farm_fees_usd: r.plan.fees, farm_chain: r.plan.chain, farm_steps: r.plan.steps.map(stepText) };
+        growth_multiplier: two(r.gx), no_token_age_multiplier: two(r.ax),
+        range_p25_usd: r.p25, range_p75_usd: r.p75, confidence: r.conf, watchlist: r.watch, category: r.category,
+        tvl_usd: r.tvl, change_7d: r.chg, days_tracked: r.days, farm_verdict: r.plan.verdict, farm_net_usd: two(r.plan.net), farm_breakeven_deposit_usd: r.plan.beDep,
+        farm_chain: r.plan.chain, farm_exit_tvl_usd: Math.round(r.plan.exitAt), farm_steps: r.plan.steps.map(stepText) };
     });
   }
 
