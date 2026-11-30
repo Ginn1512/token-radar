@@ -31,7 +31,7 @@ Bản 1 `01a224ff-761b-73e6-a45f-fe8eea77bb2c` (commit `b5696a6`), dev 0,960454,
 - Điểm dev chỉ so với các bảng của nhà tổ chức; nhiều bài cùng thắng 20/20, nên thứ hạng khác nhau ở biên độ thắng. Ba bài đầu: 0,966767. Kết quả thật do vòng chung kết (đấu cặp giữa các bài) quyết định sau 14/12.
 - Kế hoạch: chỉ nộp lại khi có cải tiến đo được (giám khảo cặp thắng rõ hơn), chừa 2 lượt cho 12–13/12.
 
-## Kế hoạch bản 4 (dự kiến 10–12/12, nộp sát hạn; chưa bắt đầu)
+## Kế hoạch bản 4 (đã làm xong 30/11, xem mục dưới)
 Theo soát của phiên chính sau khi bản 3 tụt. Hai giả thuyết mạnh nhất:
 1. Bản 3 tự mâu thuẫn: 8 dòng đầu đều SKIP khoảng −$150, có "even at 97% / 120% drop" (hoà vốn > 100% là vô nghĩa), trong khi các dòng FARM nằm ở hạng 93–129 và TVL đang giảm.
 2. Bảng bằng chứng ngoài mẫu (kept / not kept) bị gập trên bìa, trong khi top 1–3 đều để mở.
@@ -42,3 +42,17 @@ Bản 4 làm từ bản 1 (`b5696a6`), mỗi sửa đổi phải có thực ch�
 - Có lớp FARM khác 0 nhưng không mâu thuẫn với xếp hạng (nói rõ vì sao).
 - Tên hàm cạnh từng khối, khớp đúng tên trong mã.
 - Chênh 3 bản hiện nằm trong nhiễu (se ≈ 0,008), nên chỉ nộp khi thay đổi đủ lớn; phiên chính sẽ nhắn lúc bắt đầu.
+
+## Bản 4 đã làm (30/11, chờ phiên chính ký và nộp)
+- Commit `b723c67` trên main. Gói ở TQHT `kiem-tien/makefun/goi/token-radar-v4/` (bundle, transcripts, NOP.md có sha256). Đã nhắn phiên chính.
+- Làm từ bản 1:
+  - Logic farm theo lợi suất airdrop (giá trị × tỷ lệ drop / TVL mỗi năm) so với phí rủi ro 1%/năm.
+    - Dưới mức đó: "No deposit size pays".
+    - Trên mức đó: in mức gửi hoà vốn và mức gửi đạt $25/giờ.
+    - Máy kiểm 198 dòng, 0 lệch.
+  - Chữ bảng bằng chứng 14,5px, mở trên bìa.
+  - Tên hàm build/vTests/oTests/select/farm khớp mã.
+  - Sửa trục tỷ đô.
+- Ở mặc định $10.000: 0 FARM, 21 MARGINAL, 177 SKIP (giữ như bản 1). Có 42 dòng có lãi nếu gửi đủ lớn. Không ép ra lớp FARM, vì bản 3 làm vậy và bị chấm thấp.
+- `makefun check` (kit 77): 14/14. Dossier text 65.376 byte. Chạy 2 lần giống hệt.
+- Giám khảo cặp v1|v4, 2 lượt đảo vị trí: cả hai chọn v4, cách biệt 2.
