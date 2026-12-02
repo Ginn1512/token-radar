@@ -1,5 +1,5 @@
-/* Token Radar model radar-3: implied value = launch value (fitted on traded tokens) x token odds (peers' record).
-   main.ts runs this file to write board.json; the page runs it again on the raw snapshot. No imports. */
+/* Token Radar model radar-3: implied value = fitValue() launch value x fitOdds() token odds; farm() prices the plan.
+   main.ts runs it to write board.json; the page reruns it on the raw snapshot. */
 (function (root) {
   'use strict';
   var VERSION = 'radar-3';
@@ -8,7 +8,7 @@
   var EXCHANGE = /^(Binance|Coinbase|Bybit|Kraken|Bitget|OKX|Bitfinex|Gemini)\b/i;
   var VERSIONED = /\s(V\d+(\.\d+)?|v\d+(\.\d+)?|\d+\.\d+)$/;
   var WRAPPED = /\b(wrapped|staked|staking)\b/i;
-  var P = { catK: 6, ridge: 1, folds: 10, keepGain: 0.01, gMin: -0.5, gMax: 1, deposit: 10000, dropShare: 0.07, weeks: 12, risk: 0.01, farmPerHour: 25 };
+  var P = { catK: 6, ridge: 1, folds: 10, keepGain: 0.01, gMin: -0.5, gMax: 1, depShare: 0.0002, depMin: 1000, depMax: 25000, exitDrop: -25, dropShare: 0.07, weeks: 12, risk: 0.01, farmPerHour: 25 };
   var GAS = { Ethereum: 3.5, Bitcoin: 2, Tron: 0.6, Cardano: 0.2, Solana: 0.01, Sui: 0.01, Aptos: 0.01, Near: 0.01, Ripple: 0.01, Stellar: 0.01, TON: 0.05 };
   var L2 = /^(Arbitrum|Base|Optimism|Polygon|Linea|Scroll|zkSync Era|Unichain|Blast|Mantle|Ink|Katana|Sonic|Plasma|Monad|Hyperliquid L1|Binance|Avalanche|Berachain|Sei|Celo|xDai|Robinhood Chain|Arc|X Layer|Hemi|Plume Mainnet|Fantom|Flare|Starknet)$/;
   function gasOf(c) { return Object.prototype.hasOwnProperty.call(GAS, c) ? GAS[c] : L2.test(c) ? 0.08 : 0.25; }
@@ -190,11 +190,11 @@
   function archOf(cat) { for (var i = 0; i < ARCH.length; i++) if (ARCH[i][1].test(cat)) return ARCH[i]; return USE; }
   function money(n) { return (n < 0 ? '−$' : '$') + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 
-  /** The plan at a deposit, drop share and horizon: cost, time, expected drop, verdict. */
+  /** The plan at a deposit (default 0.02% of TVL, $1K-$25K), drop share and horizon: cost, time, drop, verdict. */
   function farm(r, o) {
     o = o || {};
-    var D = o.deposit === 'tvl' ? Math.max(100, Math.round(r.tvl * 0.0002)) : +o.deposit || P.deposit, share = +o.dropShare || P.dropShare, weeks = +o.weeks || (r.days === null ? P.weeks : r.days < 180 ? 16 : r.days > 730 ? 8 : P.weeks);
-    var near = r.chains.slice(0, 3);
+    var D = +o.deposit || clamp(Math.round(r.tvl * P.depShare / 100) * 100, P.depMin, P.depMax), share = +o.dropShare || P.dropShare, weeks = +o.weeks || (r.days === null ? P.weeks : r.days < 180 ? 16 : r.days > 730 ? 8 : P.weeks);
+    var near = r.chains.slice(0, 3), exit = r.chg !== null && r.chg <= P.exitDrop;
     var chain = near.slice().sort(function (a, b) { return gasOf(a) - gasOf(b) || near.indexOf(a) - near.indexOf(b); })[0] || 'Ethereum';
     var gas = gasOf(chain), A = archOf(r.category), days = weeks * 7, usd = '$' + D.toLocaleString('en-US');
     var fill = function (s) { return s.replace(/NAME/g, r.name).replace(/CHAIN/g, chain); };
@@ -203,17 +203,17 @@
       { when: 'Day 0', do: 'Fund a fresh wallet that holds only this farm and move ' + usd + ' of USDC to ' + chain + (chain === 'Ethereum' ? '' : ' through a canonical or major bridge') + '. Open ' + r.name + ' from its DefiLlama listing, never from a reply or an ad.', cost: bridge + gas, min: 15 },
       { when: 'Day 0', do: fill(A[2]) + ': ' + usd + ', approve and deposit.', cost: gas * (A[0] === 'dex' ? 3 : 2), min: A[0] === 'rwa' ? 60 : 10 },
       { when: 'Weekly ×' + weeks, do: fill(A[3]) + ' once a week, and log the transaction hash and any points shown, so a later claim can be checked against what you did.', cost: gas * (A[0] === 'dex' || A[0] === 'perp' ? 2 : 1) * weeks, min: 6 * weeks },
-      { when: 'Any day', do: 'Exit early if DefiLlama shows its TVL down more than 25% in a week (now ' + (r.chg === null ? 'unreported' : (r.chg >= 0 ? '+' : '') + r.chg.toFixed(1) + '%' + (r.chg <= -20 ? ', already near it: start only if next week holds' : '')) + ') or a token claim opens; claim only from the official domain and never pay to claim.', cost: 0, min: 0 },
+      { when: 'Any day', do: 'Exit early if DefiLlama shows its TVL down more than 25% in a week (now ' + (r.chg === null ? 'unreported' : (r.chg >= 0 ? '+' : '') + r.chg.toFixed(1) + '%' + (exit ? ', already past it: do not start until a week holds' : r.chg <= -20 ? ', already near it: start only if next week holds' : '')) + ') or a token claim opens; claim only from the official domain and never pay to claim.', cost: 0, min: 0 },
       { when: 'Day ' + days, do: fill(A[4] || 'Withdraw') + ' the ' + usd + ' and bridge it back: ' + days + ' days held' + (r.days === null ? '' : ', ' + (r.days < 180 ? 'longer: a young protocol counts early users longest' : r.days > 730 ? 'shorter: ' + (r.days / 365).toFixed(1) + ' years with no token, so a cheap test' : 'a typical points season')) + '.', cost: gas * 2 + bridge, min: 20 }
     ];
     var fees = 0, active = 0;
     steps.forEach(function (s) { s.cost = Math.round(s.cost * 100) / 100; fees += s.cost; active += s.min; });
     var capital = D * P.risk * days / 365;  // risk premium above the yield the deposit earns itself
     var drop = r.value * share * (D * days) / (r.tvl * 365);
-    var net = drop - fees - capital, hours = active / 60, perHour = net / hours;
-    var verdict = net < 0 ? 'SKIP' : perHour >= P.farmPerHour ? 'FARM' : 'MARGINAL';
-    steps.push({ when: 'Budget', do: 'All in: ' + money(fees) + ' of gas and fees and a ' + money(capital) + ' risk charge (' + (P.risk * 100) + '% a year above what the deposit earns, for ' + days + ' days) against an expected drop of ' + money(drop) + ': ' + Math.round(share * 100) + '% of the implied value, times your share of a year of its dollar-days. Net ' + money(net) + ', ' + money(perHour) + ' an hour over ' + hours.toFixed(1) + ' h: ' + verdict + '.', cost: 0, min: 0 });
-    return { chain: chain, gas: gas, arch: A[0], deposit: D, days: days, weeks: weeks, share: share, steps: steps, fees: Math.round(fees * 100) / 100, capital: capital, drop: drop, net: net, hours: hours, perHour: perHour, verdict: verdict };
+    var net = drop - fees - capital, hours = Math.round(active / 6) / 10, perHour = net / hours, need = share * (fees + capital) / drop;
+    var verdict = net < 0 || exit ? 'SKIP' : perHour >= P.farmPerHour ? 'FARM' : 'MARGINAL';
+    steps.push({ when: 'Budget', do: 'All in: ' + money(fees) + ' of gas and fees and a ' + money(capital) + ' risk charge (' + (P.risk * 100) + '% a year above what the deposit earns, for ' + days + ' days) against an expected drop of ' + money(drop) + ': ' + Math.round(share * 100) + '% of the implied value, times your share of a year of its dollar-days. Net ' + money(net) + ', ' + money(perHour) + ' an hour over ' + hours.toFixed(1) + ' h: ' + verdict + (exit ? ' (exit rule already met)' : '') + '. It breaks even at a drop of ' + (need * 100).toFixed(1) + '% of the implied value.', cost: 0, min: 0 });
+    return { chain: chain, gas: gas, arch: A[0], deposit: D, days: days, weeks: weeks, share: share, steps: steps, fees: Math.round(fees * 100) / 100, capital: capital, drop: drop, net: net, hours: hours, perHour: perHour, need: need, exit: exit, verdict: verdict };
   }
   function stepText(s) {
     return s.when + ': ' + s.do + (s.when === 'Budget' ? '' : ' Cost: ' + (s.cost ? money(s.cost) + ' in gas and fees' : 'none') + '. Time: ' + (s.min ? s.min + ' min' : 'none') + '.');
@@ -327,7 +327,7 @@
       return { slug: r.slug, name: r.name, rank: r.rank, implied_value_usd: r.value, value_if_launch_usd: Math.round(r.launch), token_odds: Math.round(r.odds * 1e4) / 1e4,
         range_p25_usd: r.p25, range_p75_usd: r.p75, range_p10_usd: r.p10, range_p90_usd: r.p90, confidence: r.conf, watchlist: r.watch, category: r.category,
         tvl_usd: r.tvl, change_7d: r.chg, days_tracked: r.days, farm_verdict: r.plan.verdict, farm_net_usd: Math.round(r.plan.net * 100) / 100,
-        farm_net_per_hour_usd: Math.round(r.plan.perHour * 100) / 100, farm_fees_usd: r.plan.fees, farm_chain: r.plan.chain, farm_steps: r.plan.steps.map(stepText) };
+        farm_net_per_hour_usd: Math.round(r.plan.perHour * 100) / 100, farm_deposit_usd: r.plan.deposit, farm_breakeven_drop_share: Math.round(r.plan.need * 1e4) / 1e4, farm_fees_usd: r.plan.fees, farm_chain: r.plan.chain, farm_steps: r.plan.steps.map(stepText) };
     });
   }
 
